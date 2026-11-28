@@ -44,7 +44,12 @@ The program reads the competition's sealed DefiLlama snapshot
    space) fitted on the same leave-one-out predictions — at that width
    the P25–P75 ranges contained the held-out truth 49% of the time (50%
    nominal) and the P10–P90 ranges 80% (80% nominal).
-4. **A costed farm verdict per row.** On a standard $5,000 ticket over 12
+4. **Sensitivity, printed.** A grid under the board recomputes how many
+   rows clear the FARM line at other tickets ($1K / $5K / $25K) and drop
+   shares (3.5% / 7% / 14%): the ticket moves the answer more than the
+   drop share does, and the five giants stay below the line on every
+   cell. The assumption is printed on every verdict, not hidden.
+5. **A costed farm verdict per row.** On a standard $5,000 ticket over 12
    weeks: the expected drop (odds × 7% of launch value × the ticket's
    share of TVL), minus the season's fees, per hour of work — FARM,
    MARGINAL or SKIP, repriced live when the ticket changes. Most big

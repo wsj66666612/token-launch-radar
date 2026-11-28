@@ -38,9 +38,9 @@
 
   // The verdict, repriced at any ticket: the drop scales with the
   // ticket's share of TVL, the fees do not move.
-  function verdictAt(row, ticket) {
+  function verdictAt(row, ticket, dropShare) {
     var share = Math.min(1, ticket / Math.max(1, row.t));
-    var drop = Math.round(row.o * A.drop_share * row.lv * share);
+    var drop = Math.round(row.o * (dropShare === undefined ? A.drop_share : dropShare) * row.lv * share);
     var net = drop - row.fees;
     var ph = Math.round((net / A.hours) * 100) / 100;
     var vd = ph >= A.farm_hour_line ? 2 : net > 0 ? 1 : 0;
@@ -436,6 +436,30 @@
     });
   }
 
+  // ---------- sensitivity: what the verdicts hinge on ----------
+  function renderSensitivity() {
+    var tickets = [1000, 5000, 25000];
+    var shares = [0.035, 0.07, 0.14];
+    var head = '<tr><th>Drop share \\ ticket</th>' + tickets.map(function (t) {
+      return '<th class="num">' + money(t) + '</th>';
+    }).join('') + '</tr>';
+    var body = shares.map(function (s) {
+      return '<tr><td>' + Math.round(s * 1000) / 10 + '% of launch value to farmers</td>' + tickets.map(function (t) {
+        var n = R.rows.filter(function (r) { return verdictAt(r, t, s).vd === 2; }).length;
+        var base = t === A.ticket && Math.abs(s - A.drop_share) < 1e-9;
+        return '<td class="num"' + (base ? ' style="color:var(--ink);font-weight:700"' : '') + '>' + n + (base ? ' (the board)' : '') + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    $('sensitivity').innerHTML =
+      '<h2 class="boardtitle">What changes the answer — rows worth farming under other assumptions</h2>' +
+      '<p class="chartnote">Verdicts are the board\'s most assumption-sensitive output, so here is the whole grid: how many of the ' +
+      R.board_size + ' rows clear the $' + A.farm_hour_line + '/hour FARM line at each ticket and drop share, recomputed from the same rows. ' +
+      'The ticket moves the answer more than the drop share does — at a $1,000 ticket the fixed season fees and dilution leave almost nothing, ' +
+      'at $25,000 most rows clear the line — which is why the board\'s $5,000 assumption is printed on every verdict instead of hidden. ' +
+      'The giants stay below the line on every cell: even $25,000 is a rounding error inside a $2B protocol.</p>' +
+      '<table class="board mini"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+  }
+
   // ---------- reference sections and footer ----------
   function renderRefs() {
     $('liveref').innerHTML =
@@ -477,6 +501,7 @@
   renderHero();
   renderControls();
   renderBoard();
+  renderSensitivity();
   renderRefs();
   if (state.detail) openDetail(state.detail);
 })();

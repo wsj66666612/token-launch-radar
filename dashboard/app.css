@@ -102,6 +102,6 @@ table.mini{font-size:13px}
 .mini tbody tr:hover{background:transparent}
 .colophon{margin-top:22px;color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
 .colophon strong{color:var(--muted)}
-body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero,body.focus-detail .chartwrap,body.focus-detail .evidence,body.focus-detail .liveref,body.focus-detail .yardstick{display:none}
-body.focus-filter .hero,body.focus-filter .chartwrap,body.focus-filter .evidence,body.focus-filter .liveref,body.focus-filter .yardstick{display:none}
+body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero,body.focus-detail .chartwrap,body.focus-detail .evidence,body.focus-detail .sensitivity,body.focus-detail .liveref,body.focus-detail .yardstick{display:none}
+body.focus-filter .hero,body.focus-filter .chartwrap,body.focus-filter .evidence,body.focus-filter .sensitivity,body.focus-filter .liveref,body.focus-filter .yardstick{display:none}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:repeat(2,1fr)}.dgrid,.evgrid{grid-template-columns:1fr}body{padding:0 14px 32px}.boardwrap{overflow-x:auto}}
