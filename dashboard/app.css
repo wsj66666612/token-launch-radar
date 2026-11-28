@@ -30,7 +30,24 @@ table.board{width:100%;border-collapse:collapse;font-size:13.5px}
 .board th{ text-align:left;color:var(--faint);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;padding:11px 7px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
 .board th.num,.board td.num{text-align:right}
 .board td{padding:9px 7px;border-bottom:1px solid #182219;white-space:nowrap;font-size:13px}
-body.focus-detail .boardwrap,body.focus-detail .controls{display:none}
+body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero,body.focus-detail .chartwrap{display:none}
+body.focus-filter .hero,body.focus-filter .chartwrap{display:none}
+.hero{margin:2px 0 14px}
+.herogrid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:8px}
+.herocard{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;background:var(--panel);border:1px solid var(--accent-dim);border-radius:12px;padding:13px 15px;cursor:pointer;color:var(--ink);font:inherit}
+.herocard:hover{background:var(--panel2)}
+.hero-top{display:flex;justify-content:space-between;width:100%;align-items:center}
+.hero-rank{font-family:var(--mono);color:var(--faint);font-size:12px}
+.hero-name{font-weight:700;font-size:15.5px;margin-top:4px}
+.hero-val{font-family:var(--mono);font-size:21px;color:var(--accent)}
+.hero-band{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.hero-meta{color:var(--faint);font-size:12px}
+.chartwrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px 8px;margin:0 0 14px}
+.chartwrap .chartnote{color:var(--muted);font-size:12.5px;margin:2px 0 8px}
+.chartwrap canvas{width:100%;height:auto;display:block}
+.rangebar{position:relative;height:10px;background:linear-gradient(90deg,#1d5c3a,#3ddc84,#1d5c3a);border-radius:6px;margin:12px 2px 8px}
+.rangepoint{position:absolute;top:-4px;width:4px;height:18px;background:var(--ink);border-radius:2px;transform:translateX(-2px);box-shadow:0 0 6px rgba(0,0,0,.6)}
+@media (max-width:900px){.herogrid{grid-template-columns:repeat(2,1fr)}}
 body.focus-detail .detail{margin-top:2px}
 .board tbody tr{cursor:pointer}
 .board tbody tr:hover{background:#16211a}

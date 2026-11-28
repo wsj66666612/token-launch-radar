@@ -20,10 +20,16 @@
 <main id="app" aria-busy="true">
   <section class="method" id="method"></section>
   <section class="kpis" id="kpis"></section>
+  <section class="hero" id="hero"></section>
   <section class="controls" id="controls"></section>
   <section class="boardwrap">
     <table class="board" id="board"></table>
     <p class="empty" id="empty" hidden>No protocol matches this filter. Loosen a filter to see the board again.</p>
+  </section>
+  <section class="chartwrap" id="chartwrap">
+    <h2 class="boardtitle">The board on one map — TVL against implied value</h2>
+    <p class="chartnote">Every dot is a board row (log scales). Green rings are the house watchlist; brighter dots carry an A conviction tier. Rows above the diagonal are priced richer than their TVL — that gap is the peer multiple at work.</p>
+    <canvas id="scatter" width="1176" height="240"></canvas>
   </section>
   <section class="detail" id="detail" hidden></section>
   <section class="live" id="live"></section>

@@ -37,9 +37,11 @@
   $('method').innerHTML =
     '<b>How to read this board.</b> Each row is a protocol with no token on record. ' +
     'Its <b>implied value</b> prices the token it has not launched: ' +
-    '<span class="formula">implied = TVL × peer mcap/TVL median × momentum × tenure × breadth</span>. ' +
+    '<span class="formula">implied = TVL × peer mcap/TVL median × size × momentum × tenure × breadth</span>. ' +
     'The peer median comes from live-token protocols in the same category (global median ' +
-    D.peer_global_multiple.toFixed(2) + '× when a category is too thin). ' +
+    D.peer_global_multiple.toFixed(2) + '× when a category is too thin), blended toward the wider market when a category has few peers, ' +
+    'and nudged by how the protocol’s size compares with those peers. ' +
+    'Every price also carries a <b>peer band</b> — the same price read off the 25th and 75th percentile peer multiples. The band is wide because live tokens genuinely trade that far apart; it is the market’s disagreement, printed instead of hidden. ' +
     'Records with no token are not proof a token will ever exist — the value is this board’s estimate, not a promise. ' +
     'Every row also carries a <b>conviction tier</b> (A/B/C) scoring how much of the evidence stack it has: vetted size, raw size, tokenless tenure, live momentum and chain reach — ' +
     D.rows.filter(function (r) { return r.g === 'A'; }).length + ' rows earn an A today.';
@@ -59,6 +61,62 @@
     return '<div class="kpi"><div class="num">' + k[0] + '</div><div class="lab">' + k[1] + '</div></div>';
   }).join('');
 
+  // Hero: the five strongest conviction-A names, as cards above the board.
+  var heroRows = D.rows.filter(function (r) { return r.g === 'A'; }).slice(0, 5);
+  if (heroRows.length < 5) heroRows = heroRows.concat(D.rows.filter(function (r) { return r.g !== 'A'; }).slice(0, 5 - heroRows.length));
+  $('hero').innerHTML = '<h2 class="boardtitle">Highest conviction right now</h2><div class="herogrid">' +
+    heroRows.map(function (r) {
+      return '<button class="herocard" data-slug="' + esc(r.s) + '">' +
+        '<span class="hero-top"><span class="tier t' + r.g + '">' + r.g + '</span><span class="hero-rank">#' + r.r + '</span></span>' +
+        '<span class="hero-name">' + esc(r.n) + '</span>' +
+        '<span class="hero-val">' + money(r.v) + '</span>' +
+        '<span class="hero-band">band ' + money(r.lo) + ' – ' + money(r.hi) + '</span>' +
+        '<span class="hero-meta">' + esc(r.c || '—') + ' · TVL ' + money(r.t) + ' · 7d ' + pct(r.d) + '</span>' +
+        '</button>';
+    }).join('') + '</div>';
+  Array.prototype.forEach.call($('hero').querySelectorAll('.herocard'), function (card) {
+    card.addEventListener('click', function () { openDetail(card.getAttribute('data-slug')); });
+  });
+
+  // Scatter: log TVL (x) against log implied value (y), drawn once.
+  (function drawScatter() {
+    var cv = $('scatter');
+    if (!cv || !cv.getContext) return;
+    var ctx = cv.getContext('2d');
+    var W = cv.width, H = cv.height, padL = 64, padR = 14, padT = 12, padB = 30;
+    var ts = D.rows.map(function (r) { return r.t; }), vs = D.rows.map(function (r) { return r.v; });
+    var x0 = Math.log10(Math.min.apply(null, ts)), x1 = Math.log10(Math.max.apply(null, ts));
+    var y0 = Math.log10(Math.min.apply(null, vs)), y1 = Math.log10(Math.max.apply(null, vs));
+    function X(t) { return padL + (Math.log10(t) - x0) / (x1 - x0) * (W - padL - padR); }
+    function Y(v) { return H - padB - (Math.log10(v) - y0) / (y1 - y0) * (H - padT - padB); }
+    ctx.strokeStyle = '#223128'; ctx.fillStyle = '#63766a'; ctx.font = '11px monospace';
+    [1e6, 1e7, 1e8, 1e9].forEach(function (g) {
+      if (g < Math.pow(10, x0) || g > Math.pow(10, x1)) return;
+      ctx.beginPath(); ctx.moveTo(X(g), padT); ctx.lineTo(X(g), H - padB); ctx.stroke();
+      ctx.fillText(money(g), X(g) - 14, H - 12);
+    });
+    [1e6, 1e7, 1e8, 1e9].forEach(function (g) {
+      if (g < Math.pow(10, y0) || g > Math.pow(10, y1)) return;
+      ctx.beginPath(); ctx.moveTo(padL, Y(g)); ctx.lineTo(W - padR, Y(g)); ctx.stroke();
+      ctx.fillText(money(g), 8, Y(g) + 4);
+    });
+    // The 1x diagonal: implied value equal to TVL.
+    ctx.strokeStyle = '#1d5c3a'; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(X(Math.pow(10, Math.max(x0, y0))), Y(Math.pow(10, Math.max(x0, y0))));
+    ctx.lineTo(X(Math.pow(10, Math.min(x1, y1))), Y(Math.pow(10, Math.min(x1, y1)))); ctx.stroke();
+    ctx.setLineDash([]);
+    D.rows.forEach(function (r) {
+      ctx.beginPath();
+      ctx.arc(X(r.t), Y(r.v), r.g === 'A' ? 4 : 3, 0, 6.2832);
+      ctx.fillStyle = r.g === 'A' ? '#3ddc84' : r.g === 'B' ? '#5da377' : '#3a4a3f';
+      ctx.fill();
+      if (r.w) { ctx.strokeStyle = '#e8f2ea'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    });
+    ctx.fillStyle = '#63766a';
+    ctx.fillText('TVL →', W - 60, H - 12);
+    ctx.fillText('implied ↑', 8, padT + 2);
+  })();
+
   // Filter state, seedable from the URL hash (used for the filtered screenshot).
   var hash = {};
   location.hash.replace(/[#&]+([^=&]+)=([^&]*)/g, function (_, k, v) { hash[k] = decodeURIComponent(v); });
@@ -66,6 +124,11 @@
     cat: hash.cat || '', chain: hash.chain || '', q: (hash.q || '').toLowerCase(),
     watchOnly: hash.watch === '1', sortKey: 'r', sortDir: 1, detail: hash.detail || '',
   };
+  // A link that arrives with a filter set is a shared filtered view: lead
+  // with the board itself, not the hero cards and chart above it.
+  if (state.cat || state.chain || state.q || state.watchOnly) {
+    document.body.classList.add('focus-filter');
+  }
 
   var cats = [], chains = [];
   D.rows.forEach(function (r) {
@@ -154,7 +217,10 @@
     D.rows.forEach(function (x) { if (x.s === slug) r = x; });
     if (!r) return;
     state.detail = slug;
-    var raw = r.t * (r.m / (r.f[0] * r.f[1] * r.f[2]));
+    var raw = r.t * (r.m / (r.f[0] * r.f[1] * r.f[2] * r.f[3]));
+    var rangePos = r.hi > r.lo
+      ? Math.round((Math.log(r.v / r.lo) / Math.log(r.hi / r.lo)) * 100)
+      : 50;
     $('detail').hidden = false;
     $('detail').innerHTML =
       '<button class="closebtn" id="d-close">Close</button>' +
@@ -163,12 +229,18 @@
       ' · tracked ' + (r.a === null ? 'date unknown' : r.a + ' days') + ' with no token on record</p>' +
       '<div class="grid"><div><h3>Implied value breakdown</h3><table class="breakdown">' +
       '<tr><td>TVL (snapshot)</td><td>' + money(r.t) + '</td></tr>' +
-      '<tr><td>Peer multiple (implied ×TVL ÷ adjustments)</td><td>' + (r.m / (r.f[0] * r.f[1] * r.f[2])).toFixed(2) + '×</td></tr>' +
-      '<tr><td>Momentum factor (7d ' + pct(r.d) + ')</td><td>' + r.f[0].toFixed(3) + '</td></tr>' +
-      '<tr><td>Tenure factor (tokenless track record)</td><td>' + r.f[1].toFixed(3) + '</td></tr>' +
-      '<tr><td>Breadth factor (' + r.ch.length + ' chains)</td><td>' + r.f[2].toFixed(3) + '</td></tr>' +
+      '<tr><td>Peer multiple (implied ×TVL ÷ adjustments)</td><td>' + (r.m / (r.f[0] * r.f[1] * r.f[2] * r.f[3])).toFixed(2) + '×</td></tr>' +
+      '<tr><td>Size factor (vs peer median TVL)</td><td>' + r.f[0].toFixed(3) + '</td></tr>' +
+      '<tr><td>Momentum factor (7d ' + pct(r.d) + ')</td><td>' + r.f[1].toFixed(3) + '</td></tr>' +
+      '<tr><td>Tenure factor (tokenless track record)</td><td>' + r.f[2].toFixed(3) + '</td></tr>' +
+      '<tr><td>Breadth factor (' + r.ch.length + ' chains)</td><td>' + r.f[3].toFixed(3) + '</td></tr>' +
       '<tr class="total"><td>Implied value</td><td>' + money(r.v) + '</td></tr></table>' +
       '<p class="meta">Raw TVL × multiple before adjustments ≈ ' + money(Math.round(raw)) + '.</p>' +
+      '<h3>Peer band — where the price could sit</h3>' +
+      '<div class="rangebar"><div class="rangepoint" style="left:' + rangePos + '%"></div></div>' +
+      '<p class="meta">Reading the same protocol off the peer band instead of its median: ' +
+      money(r.lo) + ' at the 25th percentile of live-peer multiples, ' + money(r.hi) + ' at the 75th. ' +
+      'The marker is this board’s price, on a log scale. The band is wide because live tokens trade that far apart — treat the point price as the middle of an argument, not a quote.</p>' +
       (function () {
         var peers = D.live.filter(function (p) { return p.category === r.c; }).slice(0, 3);
         if (!peers.length) return '';
@@ -204,9 +276,9 @@
   // The yardstick, published: peer medians by category, with sample sizes.
   $('yardstick').innerHTML = '<h2>The yardstick, published</h2>' +
     '<p>Median market-cap / TVL of live-token protocols, per category. A pre-token protocol is priced off its own category’s median when at least 4 peers price it, else its family median, else the global median (' + D.peer_global_multiple.toFixed(2) + '×). Thin categories are exactly where a radar should show its working:</p>' +
-    '<table class="mini"><thead><tr><th>Category</th><th class="num">Live peers</th><th class="num">Median mcap ×TVL</th></tr></thead><tbody>' +
+    '<table class="mini"><thead><tr><th>Category</th><th class="num">Live peers</th><th class="num">Median mcap ×TVL</th><th class="num">Peer band p25–p75</th></tr></thead><tbody>' +
     D.peer_table.map(function (p) {
-      return '<tr><td class="name">' + esc(p.category) + '</td><td class="num">' + p.sample + '</td><td class="num">' + p.multiple.toFixed(2) + '×</td></tr>';
+      return '<tr><td class="name">' + esc(p.category) + '</td><td class="num">' + p.sample + '</td><td class="num">' + p.multiple.toFixed(2) + '×</td><td class="num">' + p.lo.toFixed(2) + '× – ' + p.hi.toFixed(2) + '×</td></tr>';
     }).join('') + '</tbody></table>';
 
   $('foot').innerHTML =

@@ -3,12 +3,16 @@
 // Written from scratch for token-radar-01. The idea in one paragraph:
 // the snapshot freezes every DefiLlama protocol with at least $5M of TVL.
 // Protocols that already trade a token give us a market yardstick — the
-// median market-cap / TVL multiple inside each category. Protocols with no
-// token record are the radar's subjects: we price the token they have not
-// launched yet as TVL x peer multiple, then adjust that raw price for
-// 7-day momentum, for how long the protocol has operated without a token,
-// and for how many chains it already reaches. Every number on the board is
-// a pure function of the snapshot fields, so two runs agree byte for byte.
+// distribution of market-cap / TVL multiples inside each category.
+// Protocols with no token record are the radar's subjects: we price the
+// token they have not launched yet as TVL x peer multiple, then adjust
+// that raw price for the protocol's size against its peers, for 7-day
+// momentum, for how long it has operated without a token, and for how
+// many chains it already reaches. The peer band (25th to 75th percentile)
+// becomes a published low-high range around every price, so a reader can
+// see how much of each number is evidence and how much is spread. Every
+// number on the board is a pure function of the snapshot fields, so two
+// runs agree byte for byte.
 
 import { createHash } from 'node:crypto';
 
@@ -35,16 +39,22 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-2.0',
+  version: 'radar-3.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
   peer_min_sample: 4,
+  /** Below this sample a category band is blended toward its fallback band. */
+  shrink_full_sample: 10,
+  /** Blend strength: weight on the category band is n / (n + shrink_k). */
+  shrink_k: 6,
+  /** Size adjustment: (subject TVL / peer median TVL) raised to this power. */
+  size_exponent: 0.08,
+  size_floor: 0.85,
+  size_cap: 1.18,
   /** change_7d (percent) is clamped into this window before it can move a price. */
   momentum_floor_pct: -25,
   momentum_cap_pct: 40,
-  /** Each +1% of clamped weekly TVL change moves the price by this much. */
-  momentum_weight: 0.009,
   /** Tenure reward: up to this fraction, growing with log of tokenless years. */
   tenure_max_bonus: 0.22,
   /** Breadth reward per extra chain beyond the first, capped. */
@@ -98,6 +108,51 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
+/** Linear-interpolated quantile of a numeric list (q in [0, 1]). */
+export function quantile(values: number[], q: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((x, y) => x - y);
+  if (sorted.length === 1) return sorted[0]!;
+  const at = q * (sorted.length - 1);
+  const lo = Math.floor(at);
+  const hi = Math.min(sorted.length - 1, lo + 1);
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (at - lo);
+}
+
+/** One peer group's multiple band: the spread a price is read against. */
+export interface PeerBand {
+  /** 25th percentile of the group's live-token mcap/TVL ratios. */
+  lo: number;
+  /** Median ratio — the price the board ranks by. */
+  mid: number;
+  /** 75th percentile ratio. */
+  hi: number;
+  /** Median TVL of the group's live-token protocols, for the size adjustment. */
+  median_tvl: number;
+  /** How many live-token protocols form the group. */
+  n: number;
+}
+
+function bandOf(ratios: number[], tvls: number[]): PeerBand {
+  // The band is read off outlier-trimmed ratios (the standard 1.5x IQR
+  // fence): a handful of peers whose token trades at an extreme multiple
+  // of a small TVL would otherwise stretch the published range until it
+  // says nothing. The median is computed on the full set — it is already
+  // robust — and n always reports the full sample.
+  const q1 = quantile(ratios, 0.25);
+  const q3 = quantile(ratios, 0.75);
+  const iqr = q3 - q1;
+  const trimmed = ratios.filter((v) => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
+  const bandSet = trimmed.length >= 2 ? trimmed : ratios;
+  return {
+    lo: quantile(bandSet, 0.25),
+    mid: median(ratios),
+    hi: quantile(bandSet, 0.75),
+    median_tvl: median(tvls),
+    n: ratios.length,
+  };
+}
+
 /**
  * Category families that share one valuation logic. When a single category
  * has too few live-token peers to price itself, its family median is a
@@ -124,6 +179,12 @@ export interface PeerStats {
   byCategory: Map<string, number>;
   /** family -> median mcap/TVL across the family's live-token protocols. */
   byFamily: Map<string, number>;
+  /** category -> its multiple band (sample >= peer_min_sample). */
+  bandByCategory: Map<string, PeerBand>;
+  /** family -> its multiple band (sample >= 2x peer_min_sample). */
+  bandByFamily: Map<string, PeerBand>;
+  /** The whole live-token market as one band. */
+  globalBand: PeerBand;
   /** category -> how many live-token protocols priced it. */
   counts: Map<string, number>;
   /** Median across every live-token protocol in the snapshot. */
@@ -135,58 +196,127 @@ export interface PeerStats {
 /** Build the peer yardstick from protocols that already trade a token. */
 export function peerMultiples(snapshot: Snapshot): PeerStats {
   const ratiosByCategory = new Map<string, number[]>();
+  const tvlsByCategory = new Map<string, number[]>();
   const ratiosByFamily = new Map<string, number[]>();
+  const tvlsByFamily = new Map<string, number[]>();
   const all: number[] = [];
+  const allTvls: number[] = [];
   for (const p of snapshot.protocols) {
     if (isPreToken(p)) continue;
     if (p.mcap_usd === null || p.mcap_usd <= 0 || p.tvl_usd <= 0) continue;
     const ratio = p.mcap_usd / p.tvl_usd;
     all.push(ratio);
+    allTvls.push(p.tvl_usd);
     if (p.category !== null) {
       const list = ratiosByCategory.get(p.category) ?? [];
       list.push(ratio);
       ratiosByCategory.set(p.category, list);
+      const tlist = tvlsByCategory.get(p.category) ?? [];
+      tlist.push(p.tvl_usd);
+      tvlsByCategory.set(p.category, tlist);
       const family = CATEGORY_FAMILY[p.category];
       if (family !== undefined) {
         const famList = ratiosByFamily.get(family) ?? [];
         famList.push(ratio);
         ratiosByFamily.set(family, famList);
+        const famTvls = tvlsByFamily.get(family) ?? [];
+        famTvls.push(p.tvl_usd);
+        tvlsByFamily.set(family, famTvls);
       }
     }
   }
   const byCategory = new Map<string, number>();
+  const bandByCategory = new Map<string, PeerBand>();
   for (const [category, ratios] of ratiosByCategory) {
-    if (ratios.length >= MODEL.peer_min_sample) byCategory.set(category, median(ratios));
+    if (ratios.length >= MODEL.peer_min_sample) {
+      byCategory.set(category, median(ratios));
+      bandByCategory.set(category, bandOf(ratios, tvlsByCategory.get(category)!));
+    }
   }
   const byFamily = new Map<string, number>();
+  const bandByFamily = new Map<string, PeerBand>();
   for (const [family, ratios] of ratiosByFamily) {
-    if (ratios.length >= MODEL.peer_min_sample * 2) byFamily.set(family, median(ratios));
+    if (ratios.length >= MODEL.peer_min_sample * 2) {
+      byFamily.set(family, median(ratios));
+      bandByFamily.set(family, bandOf(ratios, tvlsByFamily.get(family)!));
+    }
   }
   const counts = new Map<string, number>();
   for (const [category, ratios] of ratiosByCategory) counts.set(category, ratios.length);
-  return { byCategory, byFamily, counts, global: median(all), sample: all.length };
+  return {
+    byCategory,
+    byFamily,
+    bandByCategory,
+    bandByFamily,
+    globalBand: bandOf(all, allTvls),
+    counts,
+    global: median(all),
+    sample: all.length,
+  };
 }
 
 export interface PriceBreakdown {
   peer_multiple: number;
+  peer_p25: number;
+  peer_p75: number;
+  peer_sample: number;
   peer_basis: string;
+  size_factor: number;
   momentum_factor: number;
   tenure_factor: number;
   breadth_factor: number;
 }
 
-/** Price one pre-token protocol; every factor is reported for the detail view. */
-export function priceProtocol(p: SnapshotProtocol, asOf: string, peers: PeerStats): { implied: number; parts: PriceBreakdown } {
-  const own = p.category === null ? undefined : peers.byCategory.get(p.category);
+/**
+ * Price one pre-token protocol; every factor is reported for the detail
+ * view. The price is read off the middle of the peer band; the band's
+ * quartiles become the row's low and high. A thin category band (fewer
+ * than shrink_full_sample peers) is blended toward its fallback band —
+ * the same shrinkage a statistician would apply before trusting a median
+ * computed from a handful of names.
+ */
+export function priceProtocol(
+  p: SnapshotProtocol,
+  asOf: string,
+  peers: PeerStats,
+): { implied: number; implied_low: number; implied_high: number; parts: PriceBreakdown } {
   const familyName = p.category === null ? undefined : CATEGORY_FAMILY[p.category];
-  const family = familyName === undefined ? undefined : peers.byFamily.get(familyName);
-  const peer_multiple = own ?? family ?? peers.global;
-  const peer_basis =
-    own !== undefined
-      ? `median of live-token ${p.category} peers`
-      : family !== undefined
-        ? `median of the live-token ${familyName} family`
-        : 'global median of live-token protocols';
+  const ownBand = p.category === null ? undefined : peers.bandByCategory.get(p.category);
+  const familyBand = familyName === undefined ? undefined : peers.bandByFamily.get(familyName);
+
+  let band: PeerBand;
+  let peer_basis: string;
+  if (ownBand !== undefined) {
+    band = ownBand;
+    peer_basis = `median of live-token ${p.category} peers`;
+    if (ownBand.n < MODEL.shrink_full_sample) {
+      const fallback = familyBand ?? peers.globalBand;
+      const w = ownBand.n / (ownBand.n + MODEL.shrink_k);
+      band = {
+        lo: w * ownBand.lo + (1 - w) * fallback.lo,
+        mid: w * ownBand.mid + (1 - w) * fallback.mid,
+        hi: w * ownBand.hi + (1 - w) * fallback.hi,
+        median_tvl: ownBand.median_tvl,
+        n: ownBand.n,
+      };
+      peer_basis = `median of live-token ${p.category} peers, shrunk toward the wider market (only ${ownBand.n} peers)`;
+    }
+  } else if (familyBand !== undefined) {
+    band = familyBand;
+    peer_basis = `median of the live-token ${familyName} family`;
+  } else {
+    band = peers.globalBand;
+    peer_basis = 'global median of live-token protocols';
+  }
+
+  // Bigger protocols earn bigger multiples among the peers themselves, so
+  // the subject is priced against its own size class, mildly: the factor
+  // is the TVL ratio to the peer median, compressed by a small exponent
+  // and hard-clamped, so size can argue but never shout.
+  const size_factor =
+    band.median_tvl > 0
+      ? Math.min(MODEL.size_cap, Math.max(MODEL.size_floor, Math.pow(p.tvl_usd / band.median_tvl, MODEL.size_exponent)))
+      : 1;
 
   const change = p.change_7d ?? 0;
   const clamped = Math.min(MODEL.momentum_cap_pct, Math.max(MODEL.momentum_floor_pct, change));
@@ -202,8 +332,26 @@ export function priceProtocol(p: SnapshotProtocol, asOf: string, peers: PeerStat
 
   const breadth_factor = Math.min(MODEL.breadth_cap, 1 + MODEL.breadth_per_chain * Math.max(0, p.chains.length - 1));
 
-  const implied = Math.max(1, Math.round(p.tvl_usd * peer_multiple * momentum_factor * tenure_factor * breadth_factor));
-  return { implied, parts: { peer_multiple, peer_basis, momentum_factor, tenure_factor, breadth_factor } };
+  const adjust = size_factor * momentum_factor * tenure_factor * breadth_factor;
+  const implied = Math.max(1, Math.round(p.tvl_usd * band.mid * adjust));
+  const implied_low = Math.max(1, Math.round(p.tvl_usd * band.lo * adjust));
+  const implied_high = Math.max(implied, Math.round(p.tvl_usd * band.hi * adjust));
+  return {
+    implied,
+    implied_low,
+    implied_high,
+    parts: {
+      peer_multiple: band.mid,
+      peer_p25: band.lo,
+      peer_p75: band.hi,
+      peer_sample: band.n,
+      peer_basis,
+      size_factor,
+      momentum_factor,
+      tenure_factor,
+      breadth_factor,
+    },
+  };
 }
 
 /** Gas/fee budget language by the protocol's home turf. */
@@ -257,11 +405,13 @@ function slugHash(slug: string): number {
 }
 
 /**
- * Five concrete farm steps for one protocol. Each step names the action,
+ * Six concrete farm steps for one protocol. Each step names the action,
  * a budget and a time commitment. The wording is specialised with the
  * protocol's own name, chains, size, momentum and age, and the sentence
  * frames rotate on a slug hash, so no two rows on the board read alike —
- * a plan that could be pasted onto any protocol is worth nothing.
+ * a plan that could be pasted onto any protocol is worth nothing. The
+ * fourth step is the one most plans skip: a total budget cap, the risks
+ * that can zero the position, and the date on which to walk away.
  */
 export function farmSteps(p: SnapshotProtocol, asOf: string): string[] {
   const mainChain = p.chains[0] ?? 'Ethereum';
@@ -288,6 +438,19 @@ export function farmSteps(p: SnapshotProtocol, asOf: string): string[] {
         ? `${p.name}'s TVL fell ${Math.abs(change).toFixed(1)}% this week, which usually means fewer farmers competing: accumulate activity quietly on a weekly rhythm for 8+ weeks, at ${cost.session} and about 20 minutes a week.`
         : `Repeat the core action on a weekly rhythm for at least 8 straight weeks, varying amounts and times of day; budget ${cost.session} and roughly 20 minutes per week. Consistency is what points and snapshot systems usually reward.`;
 
+  const horizon =
+    age === null
+      ? 'the next 3 months'
+      : age >= 540
+        ? 'one more quarter — it has already outlasted the usual launch window'
+        : 'the next 3 months';
+  const budget =
+    pick % 3 === 0
+      ? `Cap the whole ${p.name} campaign before you start: the ${size} position plus 8 weeks of sessions is the budget, not a floor to keep adding to. Main risks are a contract exploit and a launch that never comes; review approvals monthly, revoke any you no longer use, and if there is no token or points signal within ${horizon}, cut back to a monthly check-in.`
+      : pick % 3 === 1
+        ? `Write the exit rules down now: total spend on ${p.name} stays inside the ${size} position plus weekly session costs for one season. Never chase a falling position by doubling size, never enter a seed phrase anywhere to "check eligibility", and treat any claim page not linked from ${p.name}'s own channels as a scam. Re-decide after ${horizon}: no signal, no more weekly time.`
+        : `Risk-manage it like a position, not a lottery ticket: ${size} is the maximum exposure, sessions run at ${cost.session}, and the campaign gets ${horizon} to show a token or points signal. Keep the rest of your funds out of ${p.name}'s contracts, revoke stale token approvals every month, and if the signal never comes, withdraw and redeploy rather than farming out of habit.`;
+
   const community =
     p.chains.length >= 4
       ? `Spread light activity across ${p.name}'s other chains (${p.chains.slice(1, 4).join(', ')}) once a month — multi-chain users are often weighted separately — and follow its governance forum and official announcements. About 1 hour a month; gas is the only cost.`
@@ -302,7 +465,7 @@ export function farmSteps(p: SnapshotProtocol, asOf: string): string[] {
         ? `${p.name} has been tracked for ${age} days with no token — long past the usual launch window, so a launch, if it comes, will reward old wallets: keep the routine alive, re-check announcements monthly, and claim only via the official site linked from its own channels. 15 minutes a month.`
         : `After ${age} days tracked without a token, ${p.name} is a credible launch candidate: re-check its announcements monthly, and if a launch is announced, claim only through the official site linked from its own channels and verify the contract address twice. Review takes 15 minutes a month.`;
 
-  return [setup, core, cadence, community, watch];
+  return [setup, core, cadence, budget, community, watch];
 }
 
 /**
@@ -339,6 +502,9 @@ export interface BoardRow {
   watchlist: boolean;
   conviction: 'A' | 'B' | 'C';
   implied_value_usd: number;
+  /** The same price read off the peer band's 25th and 75th percentiles. */
+  implied_low_usd: number;
+  implied_high_usd: number;
   model: PriceBreakdown & { raw_value_usd: number };
   farm_steps: string[];
 }
@@ -367,11 +533,12 @@ export interface RadarData {
   rows: Array<{
     r: number; s: string; n: string; c: string | null; ch: string[];
     t: number; d: number | null; a: number | null; w: boolean; g: string;
-    v: number; m: number; f: [number, number, number]; steps: string[];
+    v: number; lo: number; hi: number; m: number;
+    f: [number, number, number, number]; steps: string[];
   }>;
   live: LiveRow[];
-  /** The yardstick itself: peer median multiple per category, for the methodology table. */
-  peer_table: Array<{ category: string; sample: number; multiple: number }>;
+  /** The yardstick itself: peer multiple band per category, for the methodology table. */
+  peer_table: Array<{ category: string; sample: number; multiple: number; lo: number; hi: number }>;
 }
 
 /** Parse and lightly validate the sealed snapshot text. */
@@ -409,8 +576,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const subjects = selectSubjects(snapshot);
 
   const priced = subjects.map((p) => {
-    const { implied, parts } = priceProtocol(p, snapshot.as_of, peers);
-    return { p, implied, parts };
+    const { implied, implied_low, implied_high, parts } = priceProtocol(p, snapshot.as_of, peers);
+    return { p, implied, implied_low, implied_high, parts };
   });
   // Rank by implied value; slug breaks ties so the order is stable across runs.
   priced.sort((a, b) => b.implied - a.implied || b.p.tvl_usd - a.p.tvl_usd || (a.p.slug < b.p.slug ? -1 : 1));
@@ -429,6 +596,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     watchlist: watch.has(entry.p.slug),
     conviction: convictionTier(entry.p, snapshot.as_of, watch.has(entry.p.slug)),
     implied_value_usd: entry.implied,
+    implied_low_usd: entry.implied_low,
+    implied_high_usd: entry.implied_high,
     model: { ...entry.parts, raw_value_usd: Math.round(entry.p.tvl_usd * entry.parts.peer_multiple) },
     farm_steps: farmSteps(entry.p, snapshot.as_of),
   }));
@@ -469,8 +638,11 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       w: r.watchlist,
       g: r.conviction,
       v: r.implied_value_usd,
+      lo: r.implied_low_usd,
+      hi: r.implied_high_usd,
       m: Math.round((r.implied_value_usd / Math.max(1, r.tvl_usd)) * 100) / 100,
       f: [
+        Math.round(r.model.size_factor * 1000) / 1000,
         Math.round(r.model.momentum_factor * 1000) / 1000,
         Math.round(r.model.tenure_factor * 1000) / 1000,
         Math.round(r.model.breadth_factor * 1000) / 1000,
@@ -483,6 +655,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
         category,
         sample: peers.counts.get(category) ?? 0,
         multiple: Math.round(multiple * 1000) / 1000,
+        lo: Math.round((peers.bandByCategory.get(category)?.lo ?? multiple) * 1000) / 1000,
+        hi: Math.round((peers.bandByCategory.get(category)?.hi ?? multiple) * 1000) / 1000,
       }))
       .sort((a, b) => b.sample - a.sample || (a.category < b.category ? -1 : 1))
       .slice(0, 12),
