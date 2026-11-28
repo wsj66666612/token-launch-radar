@@ -13,25 +13,49 @@ protocol a concrete, costed farm plan.
 
 The program reads the competition's sealed DefiLlama snapshot
 (`/input/snapshot.json`: 758 protocols with at least $5M TVL, frozen
-2026-11-14) and:
+2026-11-14) and prices every pre-token protocol as
 
-1. builds a valuation yardstick from protocols that already trade a token —
-   the median market-cap / TVL multiple per category, with family-level and
-   global fallbacks when a category is too thin;
-2. prices each pre-token protocol as
-   `TVL × peer multiple × momentum × tenure × breadth`, where momentum comes
-   from 7-day TVL change, tenure from how long the protocol has operated
-   without a token, and breadth from its chain count;
-3. writes the ranked board (`board.json`, 198 rows, the full 40-protocol
-   watchlist always included), a static offline dashboard (sortable,
-   filterable, with a per-protocol value breakdown and farm plan) and three
-   screenshots (board, detail, filtered view).
+**implied value = launch value × launch odds**
 
-Derivative wrappers, bridges, liquid-staking products and centralised
-exchanges are excluded from the board: they are venues for someone else's
-asset, not launches of their own. "No token on record" means the snapshot
-lists no CoinGecko id and no symbol; implied values are this entry's model
-estimates, not a promise that a token exists or will launch.
+1. **Launch value** — what the token would be worth if it launched — comes
+   off log-log curves (`ln value` on `ln TVL`) fitted on the 99 *priced
+   peers* (live token, TVL ≥ $10M, cap ≤ 30× TVL: caps that can be read off
+   TVL at all), per category where a category has enough peers, with the
+   fitted multiple clamped inside the peer band it is read against. The
+   band's quartiles become each row's published range.
+2. **Launch odds** — the chance a token ever comes — come from the
+   snapshot's own launch record: how often protocols of the same listed
+   age, nudged by their category's record, already have a token.
+3. **Held-out grading, published on the page.** Every candidate term
+   (category curves, 7-day momentum, chain breadth) had to cut the
+   leave-one-out error on the priced peers without worsening a
+   walk-forward split (fit on the earlier-listed half, price the later
+   half) by more than 2%, or it was dropped — breadth was dropped. The
+   dashboard prints the full evidence: median multiplicative errors
+   (final model ×3.23 leave-one-out, ×2.98 walk-forward, vs ×4.92 / ×5.16
+   for one flat multiple), range honesty (the P25–P75 ranges contained
+   the held-out truth 45% of the time, P10–P90 73%), and the odds model's
+   Brier scores (0.198 vs a 0.248 base rate; 0.281 vs 0.321 walk-forward).
+4. **A costed farm verdict per row.** On a standard $5,000 ticket over 12
+   weeks: the expected drop (odds × 7% of launch value × the ticket's
+   share of TVL), minus the season's fees, per hour of work — FARM,
+   MARGINAL or SKIP, repriced live when the ticket changes. Most big
+   names are SKIP: a $5,000 ticket is a rounding error inside a $2B
+   protocol. Every row also carries a six-step farm plan whose budget
+   step quotes its own verdict.
+5. **Full accounting.** All 758 protocols are accounted for exactly once
+   on the page: 198 ranked as pre-token, 416 already trading a token,
+   144 set aside (wrappers, bridges and duplicate versions, priced
+   through their parents), with a checksum of the board.
+
+The ranked board (`board.json`, 198 rows — the complete genuine
+pre-token universe in the snapshot, the full 40-protocol watchlist
+included), a static offline dashboard (verdict tabs, sortable,
+filterable, CSV/JSON export, per-protocol breakdown) and three
+screenshots (board, detail, farm-verdict view) are written to the output
+directory. "No token on record" means the snapshot lists no CoinGecko id
+and no symbol; implied values are this entry's model estimates, not a
+promise that a token exists or will launch.
 
 ## Run it
 
