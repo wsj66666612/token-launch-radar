@@ -1,0 +1,75 @@
+// Local gate check for a Token Launch Radar output directory.
+// Usage: node check.mjs --out <output-dir> [--input <snapshot.json>]
+// Re-validates the seven hard gates from the competition rules against an
+// already-generated output, without rebuilding anything. Exits 1 on the
+// first failed gate and prints one line per passed gate otherwise.
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+function flag(name, fallback) {
+  const at = args.indexOf(`--${name}`);
+  if (at >= 0 && args[at + 1] !== undefined) return args[at + 1];
+  const inline = args.find((a) => a.startsWith(`--${name}=`));
+  return inline === undefined ? fallback : inline.slice(name.length + 3);
+}
+const out = flag('out', 'out');
+const inputFile = flag('input', '../kit-input/snapshot.json');
+
+let failures = 0;
+function gate(name, ok, detail) {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures++;
+}
+
+// Gate 1: dashboard files exist, within caps, no remote references in code positions.
+const dashDir = join(out, 'dashboard');
+const dashFiles = existsSync(dashDir) ? readdirSync(dashDir).filter((f) => statSync(join(dashDir, f)).isFile()) : [];
+let dashBytes = 0;
+let remoteRef = null;
+for (const f of dashFiles) {
+  const path = join(dashDir, f);
+  dashBytes += statSync(path).size;
+  if (/\.(html|css|js)$/.test(f)) {
+    const text = readFileSync(path, 'utf8');
+    if (/(src|href)\s*=\s*"https?:|@import|url\(\s*https?:|from\s+['"]https?:/.test(text)) remoteRef = f;
+  }
+}
+gate('dashboard_files', dashFiles.includes('index.html') && dashFiles.some((f) => f.endsWith('.css')) && dashFiles.some((f) => f.endsWith('.js')) && dashFiles.length <= 400 && dashBytes <= 4 * 1024 * 1024 && remoteRef === null, `${dashFiles.length} files, ${dashBytes} bytes${remoteRef ? `, remote ref in ${remoteRef}` : ''}`);
+
+// Gates 2-5: the board itself.
+const snapshot = JSON.parse(readFileSync(inputFile, 'utf8'));
+const board = JSON.parse(readFileSync(join(out, 'board.json'), 'utf8')).rows;
+gate('board_file', Array.isArray(board) && board.length >= 100 && board.length <= 4000, `${board.length} rows`);
+let sorted = true;
+let stepsOk = true;
+const slugs = new Set();
+for (let i = 0; i < board.length; i++) {
+  const r = board[i];
+  if (r.rank !== i + 1) sorted = false;
+  if (i > 0 && board[i - 1].implied_value_usd < r.implied_value_usd) sorted = false;
+  slugs.add(r.slug);
+  if (!Array.isArray(r.farm_steps) || r.farm_steps.length < 3 || r.farm_steps.length > 12) stepsOk = false;
+  else for (const s of r.farm_steps) { const n = s.trim().length; if (n < 20 || n > 600) stepsOk = false; }
+}
+gate('sorted_by_value', sorted, 'ranks 1..N, implied value non-increasing');
+const missing = snapshot.watchlist.filter((s) => !slugs.has(s));
+gate('coverage', missing.length === 0, missing.length ? `missing ${missing.join(', ')}` : `all ${snapshot.watchlist.length} watchlist slugs present`);
+gate('farm_steps', stepsOk, 'every row 3-12 steps, each 20-600 chars');
+
+// Gate 6: screenshots.
+const shotDir = join(out, 'screenshots');
+const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];
+let shotsOk = shots.length >= 3 && shots.length <= 4;
+let shotDetail = `${shots.length} images`;
+for (const f of shots) {
+  const size = statSync(join(shotDir, f)).size;
+  if (size > 512 * 1024) { shotsOk = false; shotDetail += `, ${f} is ${size} bytes`; }
+}
+gate('screenshots', shotsOk, shotDetail);
+
+// Gate 7: dossier size (byte-identity is re-checked by rebuilding in main.ts runs).
+const dossierSize = existsSync(join(out, 'dossier.json')) ? statSync(join(out, 'dossier.json')).size : 0;
+gate('dossier_size', dossierSize > 0 && dossierSize <= 1.5 * 1024 * 1024, `${dossierSize} bytes`);
+
+process.exit(failures === 0 ? 0 : 1);
