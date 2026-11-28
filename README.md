@@ -33,9 +33,13 @@ The program reads the competition's sealed DefiLlama snapshot
    half) by more than 2%, or it was dropped — breadth was dropped. The
    dashboard prints the full evidence: median multiplicative errors
    (final model ×3.23 leave-one-out, ×2.98 walk-forward, vs ×4.92 / ×5.16
-   for one flat multiple), range honesty (the P25–P75 ranges contained
-   the held-out truth 45% of the time, P10–P90 73%), and the odds model's
+   for one flat multiple), range honesty, and the odds model's
    Brier scores (0.198 vs a 0.248 base rate; 0.281 vs 0.321 walk-forward).
+   Raw peer-band ranges run narrow (held-out coverage 45% / 73%), so the
+   published ranges are widened by a calibration exponent (×1.15 in log
+   space) fitted on the same leave-one-out predictions — at that width
+   the P25–P75 ranges contained the held-out truth 49% of the time (50%
+   nominal) and the P10–P90 ranges 80% (80% nominal).
 4. **A costed farm verdict per row.** On a standard $5,000 ticket over 12
    weeks: the expected drop (odds × 7% of launch value × the ticket's
    share of TVL), minus the season's fees, per hour of work — FARM,

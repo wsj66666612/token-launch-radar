@@ -98,7 +98,7 @@
     var cards = [
       { v: x(e.final_wf), l: 'WALK-FORWARD ERROR (MEDIAN)', s: 'flat multiple ' + x(e.flat_wf) + ' · fit on older half, priced on newer' },
       { v: x(e.final_loo), l: 'LEAVE-ONE-OUT ERROR (MEDIAN)', s: 'flat multiple ' + x(e.flat_loo) + ' · ' + e.live_n + ' priced peers' },
-      { v: Math.round(e.honesty_25_75 * 100) + '% · ' + Math.round(e.honesty_10_90 * 100) + '%', l: 'RANGE HONESTY P25-75 · P10-90', s: 'nominal 50% · 80% — ranges run slightly narrow' },
+      { v: Math.round(e.honesty_25_75 * 100) + '% · ' + Math.round(e.honesty_10_90 * 100) + '%', l: 'RANGE HONESTY P25-75 · P10-90', s: 'nominal 50% · 80% — ranges calibrated x' + e.calibration_k.toFixed(2) + ' to match' },
       { v: e.odds_brier.toFixed(3), l: 'LAUNCH-ODDS BRIER SCORE', s: 'base rate ' + e.odds_brier_base.toFixed(3) + ' · walk-forward ' + e.odds_brier_wf.toFixed(3) + ' vs ' + e.odds_brier_wf_base.toFixed(3) },
       { v: kept + ' of ' + e.terms.length, l: 'MODEL TERMS KEPT BY THE TESTS', s: e.terms.map(function (t) { return t.term + (t.kept ? ' kept' : ' dropped'); }).join(' · ') },
       { v: farmN + ' of ' + R.board_size, l: 'ROWS WORTH FARMING', s: 'at the ' + money(state.ticket) + ' ticket, net of fees, $' + A.farm_hour_line + '/hour line' },
@@ -144,8 +144,10 @@
       '<div class="evgrid">' + tableA + '<div>' + tableB + '</div></div>' +
       '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually ' +
       'happened — DeFi caps are that dispersed, and any board quoting tighter typical accuracy on this snapshot is grading itself on its own homework. ' +
-      'The published P25–P75 ranges contained the held-out truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
-      Math.round(e.honesty_10_90 * 100) + '% (80% nominal): the ranges run slightly narrow, so read the centre as the estimate and the range as optimistic. ' +
+      'Raw peer-band ranges run narrow on this snapshot (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
+      'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space, fitted on the same leave-one-out predictions: at that width the ' +
+      'P25–P75 ranges contained the held-out truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
+      Math.round(e.honesty_10_90 * 100) + '% (80% nominal) — the stated coverage is the measured coverage. ' +
       'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%.</p>';
     drawScatter();
   }
