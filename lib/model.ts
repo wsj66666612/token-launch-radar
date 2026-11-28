@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-5.0',
+  version: 'radar-6.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -297,6 +297,8 @@ export interface ValueTerms {
   curves: boolean;
   momentum: boolean;
   breadth: boolean;
+  tenure: boolean;
+  eth: boolean;
 }
 
 /**
@@ -421,6 +423,23 @@ export function breadthFactor(p: SnapshotProtocol): number {
 }
 
 /**
+ * The no-token tenure factor, a candidate term the tests may keep or
+ * drop: a protocol that has operated longer without a token might be
+ * worth more when it finally launches (the v1 model priced exactly
+ * this). Needs the snapshot's as-of date to measure age.
+ */
+export function tenureFactor(p: SnapshotProtocol, asOf: string): number {
+  if (p.listed_at === null || asOf === '') return 1;
+  const days = Math.max(0, daysBetween(p.listed_at, asOf));
+  return 1 + 0.22 * Math.min(1, Math.log10(1 + days / 365));
+}
+
+/** The Ethereum-presence factor, a candidate term the tests may keep or drop. */
+export function ethFactor(p: SnapshotProtocol): number {
+  return p.chains.includes('Ethereum') ? 1.15 : 1;
+}
+
+/**
  * Predict a launch value from a curve set. A fitted curve extrapolates
  * bravely — a steep small-sample slope would price a big protocol at a
  * multiple no peer has ever traded at — so the fitted multiple is
@@ -432,12 +451,15 @@ export function predictLaunch(
   curves: CurveSet,
   terms: ValueTerms,
   band?: PeerBand,
+  asOf = '',
 ): { value: number; curve: Curve; basis: string; momentum: number } {
   const { curve, basis } = curveFor(p, curves, terms.curves);
   let value = Math.exp(curve.a + curve.b * Math.log(Math.max(1, p.tvl_usd)));
   const momentum = terms.momentum ? momentumFactor(p) : 1;
   value *= momentum;
   if (terms.breadth) value *= breadthFactor(p);
+  if (terms.tenure) value *= tenureFactor(p, asOf);
+  if (terms.eth) value *= ethFactor(p);
   const loMult = band !== undefined ? band.p10 : 0.01;
   const hiMult = band !== undefined ? band.p90 : 10;
   value = Math.min(hiMult * p.tvl_usd, Math.max(loMult * p.tvl_usd, value));
@@ -456,9 +478,10 @@ export function priceProtocol(
   curves: CurveSet,
   terms: ValueTerms,
   calibK = 1,
+  asOf = '',
 ): { launch: number; launch_low: number; launch_high: number; band: PeerBand; parts: PriceBreakdown } {
   const { band } = bandFor(p, peers);
-  const { value, curve, basis, momentum } = predictLaunch(p, curves, terms, band);
+  const { value, curve, basis, momentum } = predictLaunch(p, curves, terms, band, asOf);
   const launch = Math.max(1, Math.round(value));
   // The published range keeps the peer band's relative spread around the
   // centre, widened by the calibration exponent the held-out tests fitted
@@ -508,7 +531,7 @@ function errorFactor(preds: Array<{ pred: number; actual: number }>): number {
 }
 
 export interface TermTest {
-  term: 'curves' | 'momentum' | 'breadth';
+  term: 'curves' | 'momentum' | 'breadth' | 'tenure' | 'eth';
   label: string;
   loo: number;
   wf: number;
@@ -534,6 +557,8 @@ export interface Evidence {
   odds_brier_base: number;
   odds_brier_wf: number;
   odds_brier_wf_base: number;
+  /** Odds calibration: mean predicted odds vs the actual token rate, by odds band, over all 758 protocols. */
+  odds_calibration: Array<{ label: string; n: number; predicted: number; actual: number }>;
   age_buckets: Array<{ label: string; n: number; token: number; rate: number }>;
 }
 
@@ -558,12 +583,12 @@ function medianOf(values: number[]): number {
  */
 export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence: Evidence } {
   const live = liveTestSet(snapshot);
-  const base: ValueTerms = { curves: false, momentum: false, breadth: false };
+  const base: ValueTerms = { curves: false, momentum: false, breadth: false, tenure: false, eth: false };
 
   const predict = (pool: SnapshotProtocol[], subject: SnapshotProtocol, terms: ValueTerms | 'flat'): number => {
     if (terms === 'flat') return subject.tvl_usd * peerMultiples(pool).global;
     const { band } = bandFor(subject, peerMultiples(pool));
-    return predictLaunch(subject, fitCurves(pool), terms, band).value;
+    return predictLaunch(subject, fitCurves(pool), terms, band, snapshot.as_of).value;
   };
   const factors = (preds: Array<{ pred: number; actual: number }>): number[] =>
     preds.map(({ pred, actual }) => Math.exp(Math.abs(Math.log(Math.max(1, pred) / actual))));
@@ -585,9 +610,11 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
     { term: 'curves', label: 'Category curves (vs one global curve)', terms: { ...base, curves: true } },
     { term: 'momentum', label: '7-day TVL momentum', terms: { ...base, curves: true, momentum: true } },
     { term: 'breadth', label: 'Chain breadth', terms: { ...base, curves: true, breadth: true } },
+    { term: 'tenure', label: 'No-token tenure (age premium)', terms: { ...base, curves: true, tenure: true } },
+    { term: 'eth', label: 'Ethereum-mainnet presence', terms: { ...base, curves: true, eth: true } },
   ];
   const tests: TermTest[] = [];
-  const kept: ValueTerms = { curves: false, momentum: false, breadth: false };
+  const kept: ValueTerms = { curves: false, momentum: false, breadth: false, tenure: false, eth: false };
   for (const def of termDefs) {
     const loo = looError(def.terms);
     const wf = wfError(def.terms);
@@ -640,6 +667,23 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
   const in1090 = Math.round(calibrated.c1090 * live.length);
 
   const oddsModel = buildOddsModel(snapshot);
+  // Odds calibration: group every protocol by its predicted odds and
+  // compare the mean prediction with the share that actually has a
+  // token. A calibrated model's two columns track each other.
+  const calibBins: Array<{ label: string; lo: number; hi: number }> = [
+    { label: 'odds under 40%', lo: 0, hi: 0.4 },
+    { label: 'odds 40-60%', lo: 0.4, hi: 0.6 },
+    { label: 'odds 60% +', lo: 0.6, hi: 1.01 },
+  ];
+  const oddsCalibration = calibBins.map((b) => {
+    const members = snapshot.protocols.filter((p) => {
+      const o = oddsModel.oddsFor(p).odds;
+      return o >= b.lo && o < b.hi;
+    });
+    const predicted = members.length === 0 ? 0 : members.reduce((s, p) => s + oddsModel.oddsFor(p).odds, 0) / members.length;
+    const actual = members.length === 0 ? 0 : members.filter((p) => !isPreToken(p)).length / members.length;
+    return { label: b.label, n: members.length, predicted, actual };
+  });
   return {
     terms: kept,
     evidence: {
@@ -660,6 +704,7 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
       odds_brier_base: oddsModel.brierBase,
       odds_brier_wf: oddsModel.brierWf,
       odds_brier_wf_base: oddsModel.brierWfBase,
+      odds_calibration: oddsCalibration,
       age_buckets: oddsModel.buckets,
     },
   };
@@ -1049,7 +1094,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const subjects = selectSubjects(snapshot);
 
   const priced = subjects.map((p) => {
-    const { launch, launch_low, launch_high, parts } = priceProtocol(p, peers, curves, terms, evidence.calibration_k);
+    const { launch, launch_low, launch_high, parts } = priceProtocol(p, peers, curves, terms, evidence.calibration_k, snapshot.as_of);
     const { odds, basis } = oddsModel.oddsFor(p);
     const implied = Math.max(1, Math.round(launch * odds));
     const implied_low = Math.max(1, Math.round(launch_low * odds));

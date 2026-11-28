@@ -126,6 +126,8 @@
       row('+ Category curves', termsByKey.curves.loo, termsByKey.curves.wf, termsByKey.curves.kept ? 'kept' : 'dropped') +
       row('+ 7-day TVL momentum', termsByKey.momentum.loo, termsByKey.momentum.wf, termsByKey.momentum.kept ? 'kept' : 'dropped') +
       row('+ Chain breadth', termsByKey.breadth.loo, termsByKey.breadth.wf, termsByKey.breadth.kept ? 'tested, not kept' : 'dropped') +
+      row('+ No-token tenure (age premium)', termsByKey.tenure.loo, termsByKey.tenure.wf, termsByKey.tenure.kept ? 'kept' : 'dropped') +
+      row('+ Ethereum-mainnet presence', termsByKey.eth.loo, termsByKey.eth.wf, termsByKey.eth.kept ? 'kept' : 'dropped') +
       row('Final model as shipped', e.final_loo, e.final_wf, 'geometric-mean error ' + x(e.final_geo), 'final') +
       '</tbody></table>';
     var buckets = e.age_buckets.map(function (b) {
@@ -138,7 +140,13 @@
       '<tr><td>all ' + I.total + ' protocols</td><td class="num">' + e.odds_brier.toFixed(3) + '</td><td class="num">' + e.odds_brier_base.toFixed(3) + '</td><td></td></tr>' +
       '<tr><td>walk-forward half (' + e.wf_n + ' value peers)</td><td class="num">' + e.odds_brier_wf.toFixed(3) + '</td><td class="num">' + e.odds_brier_wf_base.toFixed(3) + '</td><td></td></tr>' +
       '</tbody></table>' +
-      '<table class="evtable"><caption>The launch record by listed age</caption><tbody>' + buckets + '</tbody></table>';
+      '<table class="evtable"><caption>The launch record by listed age</caption><tbody>' + buckets + '</tbody></table>' +
+      '<table class="evtable"><caption>Odds calibration — mean predicted odds vs the share that actually has a token</caption>' +
+      '<thead><tr><th>Band</th><th class="num">Protocols</th><th class="num">Predicted</th><th class="num">Actual</th></tr></thead><tbody>' +
+      e.odds_calibration.map(function (c) {
+        return '<tr><td>' + esc(c.label) + '</td><td class="num">' + c.n + '</td><td class="num">' +
+          Math.round(c.predicted * 100) + '%</td><td class="num">' + Math.round(c.actual * 100) + '%</td></tr>';
+      }).join('') + '</tbody></table>';
     $('evidence').innerHTML =
       '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that already trade</h2>' +
       '<div class="evgrid">' + tableA + '<div>' + tableB + '</div></div>' +

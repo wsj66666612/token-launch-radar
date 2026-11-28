@@ -27,14 +27,18 @@ The program reads the competition's sealed DefiLlama snapshot
    snapshot's own launch record: how often protocols of the same listed
    age, nudged by their category's record, already have a token.
 3. **Held-out grading, published on the page.** Every candidate term
-   (category curves, 7-day momentum, chain breadth) had to cut the
+   (category curves, 7-day momentum, chain breadth, no-token tenure,
+   Ethereum-mainnet presence) had to cut the
    leave-one-out error on the priced peers without worsening a
    walk-forward split (fit on the earlier-listed half, price the later
-   half) by more than 2%, or it was dropped — breadth was dropped. The
+   half) by more than 2%, or it was dropped — breadth, tenure and
+   Ethereum presence were all dropped. The
    dashboard prints the full evidence: median multiplicative errors
    (final model ×3.23 leave-one-out, ×2.98 walk-forward, vs ×4.92 / ×5.16
    for one flat multiple), range honesty, and the odds model's
-   Brier scores (0.198 vs a 0.248 base rate; 0.281 vs 0.321 walk-forward).
+   Brier scores (0.198 vs a 0.248 base rate; 0.281 vs 0.321 walk-forward),
+   plus an odds-calibration table (mean predicted odds vs the actual
+   token rate by odds band: 32% vs 26%, 50% vs 58%, 80% vs 86%).
    Raw peer-band ranges run narrow (held-out coverage 45% / 73%), so the
    published ranges are widened by a calibration exponent (×1.15 in log
    space) fitted on the same leave-one-out predictions — at that width
