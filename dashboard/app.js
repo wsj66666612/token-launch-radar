@@ -42,9 +42,9 @@
     var share = Math.min(1, ticket / Math.max(1, row.t));
     var drop = Math.round(row.o * (dropShare === undefined ? A.drop_share : dropShare) * row.lv * share);
     var net = drop - row.fees;
-    var ph = Math.round((net / A.hours) * 100) / 100;
+    var ph = Math.round((net / row.hr) * 100) / 100;
     var vd = ph >= A.farm_hour_line ? 2 : net > 0 ? 1 : 0;
-    return { drop: drop, net: net, ph: ph, vd: vd, tbill: Math.round(ticket * A.tbill_apr * (A.weeks / 52)) };
+    return { drop: drop, net: net, ph: ph, vd: vd, hours: row.hr, tbill: Math.round(ticket * A.tbill_apr * (A.weeks / 52)) };
   }
 
   var hash = {};
@@ -420,7 +420,7 @@
       '<tr><td>Expected drop if a token comes (odds-weighted)</td><td class="num">' + moneyFull(v.drop) + '</td></tr>' +
       '<tr><td>Season fees (gas on the cheapest realistic route)</td><td class="num">-' + moneyFull(r.fees) + '</td></tr>' +
       '<tr><td><strong>Net of fees</strong></td><td class="num"><strong>' + moneyFull(v.net) + '</strong></td></tr>' +
-      '<tr><td>Hands-on time</td><td class="num">' + A.hours + ' hours → <strong>$' + v.ph.toFixed(0) + '/hour</strong></td></tr>' +
+      '<tr><td>Hands-on time</td><td class="num">' + v.hours + ' hours → <strong>$' + v.ph.toFixed(0) + '/hour</strong></td></tr>' +
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
       '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
@@ -480,9 +480,10 @@
       }).join('') + '</tbody></table>';
     $('colophon').innerHTML =
       '<p><strong>Assumptions, printed next to the numbers.</strong> Drop share ' + Math.round(A.drop_share * 100) +
-      '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks and ' + A.hours +
-      ' hours of hands-on work; fees are session gas on the cheapest realistic chain route; the T-bill comparison uses ' +
-      Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
+      '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks. Every row\'s plan steps are ' +
+      'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours: add up the minutes ' +
+      'in a plan and you get the hours in its $/hour. Fees are session gas on the session chain named in each plan, the cheapest route that ' +
+      'protocol supports; the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
       '<p><strong>Limits.</strong> The snapshot is frozen at ' + esc(R.as_of.slice(0, 10)) + ' (' + esc(R.source) + '); nothing here is live. ' +
       'Listed age is the DefiLlama listing date, not a founding date. Launch odds are frequencies from this snapshot\'s own record, not ' +
       'promises — a protocol can stay tokenless forever, and a record with no token is not proof a token will never exist. ' +

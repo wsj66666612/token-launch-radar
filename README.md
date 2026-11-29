@@ -47,16 +47,22 @@ The program reads the competition's sealed DefiLlama snapshot
 4. **Sensitivity, printed.** A grid under the board recomputes how many
    rows clear the FARM line at other tickets ($1K / $5K / $25K) and drop
    shares (3.5% / 7% / 14%): the ticket moves the answer more than the
-   drop share does, and the five giants stay below the line on every
+   drop share does, and the giants stay below the line on every
    cell. The assumption is printed on every verdict, not hidden.
-5. **A costed farm verdict per row.** On a standard $5,000 ticket over 12
-   weeks: the expected drop (odds × 7% of launch value × the ticket's
-   share of TVL), minus the season's fees, per hour of work — FARM,
-   MARGINAL or SKIP, repriced live when the ticket changes. Most big
-   names are SKIP: a $5,000 ticket is a rounding error inside a $2B
-   protocol. Every row also carries a six-step farm plan whose budget
-   step quotes its own verdict.
-5. **Full accounting.** All 758 protocols are accounted for exactly once
+5. **A costed farm verdict per row, internally consistent.** On a
+   standard $5,000 ticket over 12 weeks: the expected drop (odds × 7%
+   of launch value × the ticket's share of TVL), minus the season's
+   fees, per hour of work — FARM at $15/hour or better, MARGINAL or
+   SKIP, repriced live when the ticket changes. The plan and the
+   verdict share one set of numbers by construction: the six-step
+   farm plan is written from a single time budget (about 5 hours a
+   season) and the verdict divides by exactly that sum — add up the
+   minutes in a plan and you get the hours in its $/hour — and the
+   fees are priced on the session chain the plan names, the cheapest
+   route the protocol supports (an Ethereum-only protocol pays real
+   L1 gas, $75 a season, and its verdict says so). Most big names are
+   SKIP: a $5,000 ticket is a rounding error inside a $2B protocol.
+6. **Full accounting.** All 758 protocols are accounted for exactly once
    on the page: 198 ranked as pre-token, 416 already trading a token,
    144 set aside (wrappers, bridges and duplicate versions, priced
    through their parents), with a checksum of the board.
