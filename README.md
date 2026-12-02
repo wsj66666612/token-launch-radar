@@ -43,7 +43,13 @@ The program reads the competition's sealed DefiLlama snapshot
    published ranges are widened by a calibration exponent (×1.15 in log
    space) fitted on the same leave-one-out predictions — at that width
    the P25–P75 ranges contained the held-out truth 49% of the time (50%
-   nominal) and the P10–P90 ranges 80% (80% nominal).
+   nominal) and the P10–P90 ranges 80% (80% nominal). The evidence
+   section also grades the final model category by category — the same
+   leave-one-out predictions split by the subject's category, so a
+   reader can see where it prices well and where it does not — and
+   states its limits on the record: the worst-priced category, and the
+   fact that the snapshot carries no team, funding or product fields,
+   so rows are separated by TVL, momentum and the peer band alone.
 4. **Sensitivity, printed.** A grid under the board recomputes how many
    rows clear the FARM line at other tickets ($1K / $5K / $25K) and drop
    shares (3.5% / 7% / 14%): the ticket moves the answer more than the

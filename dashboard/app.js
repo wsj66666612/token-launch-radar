@@ -130,6 +130,13 @@
       row('+ Ethereum-mainnet presence', termsByKey.eth.loo, termsByKey.eth.wf, termsByKey.eth.kept ? 'kept' : 'dropped') +
       row('Final model as shipped', e.final_loo, e.final_wf, 'geometric-mean error ' + x(e.final_geo), 'final') +
       '</tbody></table>';
+    var tableC =
+      '<table class="evtable"><caption>Where the model prices well — and where it does not (final model, leave-one-out, by category)</caption>' +
+      '<thead><tr><th>Category</th><th class="num">Priced peers</th><th class="num">Median error</th></tr></thead><tbody>' +
+      e.category_errors.map(function (c) {
+        return '<tr><td>' + esc(c.category) + '</td><td class="num">' + c.n + '</td><td class="num">' + x(c.loo) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    var worstCat = e.category_errors.reduce(function (a, b) { return b.loo > a.loo ? b : a; }, e.category_errors[0]);
     var buckets = e.age_buckets.map(function (b) {
       return '<tr><td>listed ' + esc(b.label) + '</td><td class="num">' + b.n + '</td><td class="num">' +
         Math.round(b.rate * 100) + '% have a token</td></tr>';
@@ -149,14 +156,17 @@
       }).join('') + '</tbody></table>';
     $('evidence').innerHTML =
       '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that already trade</h2>' +
-      '<div class="evgrid">' + tableA + '<div>' + tableB + '</div></div>' +
+      '<div class="evgrid"><div>' + tableA + tableC + '</div><div>' + tableB + '</div></div>' +
       '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually ' +
       'happened — DeFi caps are that dispersed, and any board quoting tighter typical accuracy on this snapshot is grading itself on its own homework. ' +
       'Raw peer-band ranges run narrow on this snapshot (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
       'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space, fitted on the same leave-one-out predictions: at that width the ' +
       'P25–P75 ranges contained the held-out truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
       Math.round(e.honesty_10_90 * 100) + '% (80% nominal) — the stated coverage is the measured coverage. ' +
-      'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%.</p>';
+      'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%. ' +
+      'Limits, on the record: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
+      ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same ' +
+      'odds and sit on the same curve; what separates rows on this board is TVL, 7-day momentum and the peer band, nothing else.</p>';
     drawScatter();
   }
 

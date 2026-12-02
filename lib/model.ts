@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-9.0',
+  version: 'radar-10.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -573,6 +573,9 @@ export interface Evidence {
   /** Odds calibration: mean predicted odds vs the actual token rate, by odds band, over all 758 protocols. */
   odds_calibration: Array<{ label: string; n: number; predicted: number; actual: number }>;
   age_buckets: Array<{ label: string; n: number; token: number; rate: number }>;
+  /** The final model's leave-one-out error inside each category with at least four priced peers —
+   *  where the model prices well and where it does not, on the record. */
+  category_errors: Array<{ category: string; n: number; loo: number }>;
 }
 
 /** Median of a numeric list. */
@@ -637,7 +640,21 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
     kept[def.term] = pass;
   }
   const final = { loo: looError(kept), wf: wfError(kept) };
-  const finalGeo = errorFactor(live.map((s) => ({ pred: predict(live.filter((x) => x.slug !== s.slug), s, kept), actual: s.mcap_usd! })));
+  const looPreds = live.map((s) => ({ s, pred: predict(live.filter((x) => x.slug !== s.slug), s, kept), actual: s.mcap_usd! }));
+  const finalGeo = errorFactor(looPreds);
+  // Per-category honesty: the same leave-one-out predictions, grouped by
+  // the subject's category. Categories with fewer than four priced peers
+  // are too thin to grade and are left off the table.
+  const byCategory = new Map<string, number[]>();
+  for (const p of looPreds) {
+    const category = p.s.category ?? 'Uncategorised';
+    if (!byCategory.has(category)) byCategory.set(category, []);
+    byCategory.get(category)!.push(Math.exp(Math.abs(Math.log(Math.max(1, p.pred) / p.actual))));
+  }
+  const categoryErrors = [...byCategory.entries()]
+    .filter(([, fs]) => fs.length >= 4)
+    .map(([category, fs]) => ({ category, n: fs.length, loo: medianOf(fs) }))
+    .sort((a, b) => b.n - a.n || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
 
   // Range honesty of the final model, leave-one-out: how often did the
   // range a row would have published contain the cap that happened? Raw
@@ -719,6 +736,7 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
       odds_brier_wf_base: oddsModel.brierWfBase,
       odds_calibration: oddsCalibration,
       age_buckets: oddsModel.buckets,
+      category_errors: categoryErrors,
     },
   };
 }
