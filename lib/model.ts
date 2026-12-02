@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-10.0',
+  version: 'radar-11.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -576,6 +576,8 @@ export interface Evidence {
   /** The final model's leave-one-out error inside each category with at least four priced peers —
    *  where the model prices well and where it does not, on the record. */
   category_errors: Array<{ category: string; n: number; loo: number }>;
+  /** The odds model's category table: raw launch rate and applied factor, categories with n >= 20. */
+  odds_factors: Array<{ category: string; n: number; rate: number; factor: number }>;
 }
 
 /** Median of a numeric list. */
@@ -737,6 +739,7 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
       odds_calibration: oddsCalibration,
       age_buckets: oddsModel.buckets,
       category_errors: categoryErrors,
+      odds_factors: oddsModel.categoryFactors,
     },
   };
 }
@@ -752,6 +755,8 @@ const AGE_BUCKETS: Array<{ label: string; max_days: number }> = [
 export interface OddsModel {
   globalRate: number;
   buckets: Array<{ label: string; n: number; token: number; rate: number }>;
+  /** Per-category launch record and the smoothed factor applied to the age-bucket rate. */
+  categoryFactors: Array<{ category: string; n: number; rate: number; factor: number }>;
   brier: number;
   brierBase: number;
   brierWf: number;
@@ -797,7 +802,19 @@ function oddsTables(protocols: SnapshotProtocol[], asOf: string) {
     const smoothed = (t + 30 * globalRate) / (n + 30);
     return Math.min(1.33, Math.max(0.75, smoothed / globalRate));
   };
-  return { buckets, globalRate, factor };
+  // The factor table itself, for the evidence section: every category
+  // with at least 20 protocols in the snapshot, its raw launch rate and
+  // the smoothed factor the odds model actually applies.
+  const categoryFactors = [...catN.entries()]
+    .filter(([, n]) => n >= 20)
+    .map(([category, n]) => ({
+      category,
+      n,
+      rate: (catToken.get(category) ?? 0) / n,
+      factor: factor(category),
+    }))
+    .sort((a, b) => b.factor - a.factor || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
+  return { buckets, globalRate, factor, categoryFactors };
 }
 
 /**
@@ -855,6 +872,7 @@ export function buildOddsModel(snapshot: Snapshot): OddsModel {
   return {
     globalRate: full.globalRate,
     buckets: full.buckets,
+    categoryFactors: full.categoryFactors,
     brier: brierSum / n,
     brierBase: baseSum / n,
     brierWf: wfCount === 0 ? 0 : wfSum / wfCount,

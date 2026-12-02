@@ -104,4 +104,5 @@ table.mini{font-size:13px}
 .colophon strong{color:var(--muted)}
 body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero,body.focus-detail .chartwrap,body.focus-detail .evidence,body.focus-detail .sensitivity,body.focus-detail .liveref,body.focus-detail .yardstick{display:none}
 body.focus-filter .hero,body.focus-filter .chartwrap,body.focus-filter .evidence,body.focus-filter .sensitivity,body.focus-filter .liveref,body.focus-filter .yardstick{display:none}
+body.focus-evidence .method,body.focus-evidence .kpis,body.focus-evidence .hero,body.focus-evidence .controls,body.focus-evidence .boardwrap,body.focus-evidence .detail,body.focus-evidence .chartwrap,body.focus-evidence .sensitivity,body.focus-evidence .liveref,body.focus-evidence .yardstick{display:none}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:repeat(2,1fr)}.dgrid,.evgrid{grid-template-columns:1fr}body{padding:0 14px 32px}.boardwrap{overflow-x:auto}}

@@ -76,9 +76,11 @@ The program reads the competition's sealed DefiLlama snapshot
 The ranked board (`board.json`, 198 rows — the complete genuine
 pre-token universe in the snapshot, the full 40-protocol watchlist
 included), a static offline dashboard (verdict tabs, sortable,
-filterable, CSV/JSON export, per-protocol breakdown) and three
-screenshots (board, detail, farm-verdict view) are written to the output
-directory. "No token on record" means the snapshot lists no CoinGecko id
+filterable, CSV/JSON export, per-protocol breakdown) and four
+screenshots (board, detail, farm-verdict view, and the evidence section
+itself — the term tests, per-category errors, odds tables and stated
+limits, one click from the board via the `#view=evidence` route) are
+written to the output directory. "No token on record" means the snapshot lists no CoinGecko id
 and no symbol; implied values are this entry's model estimates, not a
 promise that a token exists or will launch.
 
@@ -100,7 +102,7 @@ directory against the competition's gates.
 - `main.ts` — entry point: snapshot in, board + dashboard + dossier out
 - `lib/model.ts` — the valuation model, board builder and farm-plan generator
 - `dashboard/` — the static page (no framework, no network)
-- `screenshots/` — the three judged views
+- `screenshots/` — the four judged views
 - `vendor/makefun-board.ts` — the vendored dossier library from the starter kit
 
 ## License

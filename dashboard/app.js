@@ -57,8 +57,10 @@
     ticket: hash.ticket ? parseInt(hash.ticket, 10) || A.ticket : A.ticket,
     sortKey: hash.verdict ? 'ph' : 'r', sortDir: hash.verdict ? -1 : 1,
     detail: hash.detail || '',
+    evidence: hash.view === 'evidence',
   };
-  if (state.detail) document.body.classList.add('focus-detail');
+  if (state.evidence) document.body.classList.add('focus-evidence');
+  else if (state.detail) document.body.classList.add('focus-detail');
   else if (state.tab !== 'all' || state.cat || state.chain || state.q) document.body.classList.add('focus-filter');
 
   var bySlug = {};
@@ -153,6 +155,12 @@
       e.odds_calibration.map(function (c) {
         return '<tr><td>' + esc(c.label) + '</td><td class="num">' + c.n + '</td><td class="num">' +
           Math.round(c.predicted * 100) + '%</td><td class="num">' + Math.round(c.actual * 100) + '%</td></tr>';
+      }).join('') + '</tbody></table>' +
+      '<table class="evtable"><caption>Odds by category — the launch record behind the category factor (smoothed, clamped x0.75–x1.33)</caption>' +
+      '<thead><tr><th>Category</th><th class="num">Protocols</th><th class="num">Have a token</th><th class="num">Factor</th></tr></thead><tbody>' +
+      e.odds_factors.map(function (c) {
+        return '<tr><td>' + esc(c.category) + '</td><td class="num">' + c.n + '</td><td class="num">' +
+          Math.round(c.rate * 100) + '%</td><td class="num">x' + c.factor.toFixed(2) + '</td></tr>';
       }).join('') + '</tbody></table>';
     $('evidence').innerHTML =
       '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that already trade</h2>' +
