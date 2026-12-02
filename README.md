@@ -9,6 +9,26 @@ built for @jun-4. It ranks protocols that have **no token on record** by the
 implied value of the token they have not launched yet, and gives every ranked
 protocol a concrete, costed farm plan.
 
+## Reviewer's guide — 60 seconds
+
+- **Run it:** `MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>`
+  (Node 22+, nothing to install). Run it twice: the outputs are
+  byte-identical, and the board checksum printed on the page
+  (`c6377f05a9`) is recomputed from the rows on every run.
+- **The four screenshots map to the page:** the ranked board
+  (`1-board.png`), one protocol's full breakdown (`2-detail.png`, Nado
+  Spot — how its figure is made, its peer band, its verdict math), the
+  board filtered to the rows worth farming, sorted by $/hour
+  (`3-filtered.png`), and the evidence section itself (`4-evidence.png`:
+  the term tests, per-category errors, odds tables and stated limits —
+  the same view is one click from the board via `#view=evidence`).
+- **What to check first:** the integrity strip (all 758 snapshot
+  protocols accounted for exactly once), the evidence section (every
+  model term kept or dropped by two held-out tests, with the errors
+  printed), and any row's farm verdict (the plan's minutes sum to the
+  hours the verdict is priced on; fees are priced on the chain the plan
+  names).
+
 ## What it does
 
 The program reads the competition's sealed DefiLlama snapshot
