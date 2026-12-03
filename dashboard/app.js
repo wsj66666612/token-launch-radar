@@ -47,6 +47,26 @@
     return { drop: drop, net: net, ph: ph, vd: vd, hours: row.hr, tbill: Math.round(ticket * A.tbill_apr * (A.weeks / 52)) };
   }
 
+  // The breakeven drop share: the farmer share of the launch value at
+  // which this row clears the $/hour FARM line, on the same ticket, fees
+  // and hours as its verdict. The drop scales linearly with the share,
+  // so it is solved exactly from verdictAt's own arithmetic, not fitted:
+  // share* = (line x hours + fees) / (odds x launch value x ticket/TVL).
+  // Returns null when the row would not clear the line even if farmers
+  // received 100% of the launch value.
+  function breakevenShare(row, ticket) {
+    var share = Math.min(1, ticket / Math.max(1, row.t));
+    var denom = row.o * row.lv * share;
+    if (!(denom > 0)) return null;
+    var s = (A.farm_hour_line * row.hr + row.fees) / denom;
+    return s > 1 ? null : s;
+  }
+  function breakevenLabel(row, ticket) {
+    var s = breakevenShare(row, ticket);
+    if (s == null) return 'never';
+    return (Math.round(s * 1000) / 10) + '%';
+  }
+
   var hash = {};
   (location.hash || '').replace(/[#&]+([^=&]+)=([^&]*)/g, function (_, k, v) {
     hash[k] = decodeURIComponent(v);
@@ -297,11 +317,12 @@
     document.body.removeChild(a);
   }
   function exportCsv() {
-    var lines = ['rank,protocol,category,tvl_usd,change_7d,odds,launch_value_usd,implied_value_usd,range_low,range_high,verdict,net_usd,per_hour_usd'];
+    var lines = ['rank,protocol,category,tvl_usd,change_7d,odds,launch_value_usd,implied_value_usd,range_low,range_high,verdict,net_usd,per_hour_usd,farms_at_drop_share_pct'];
     R.rows.forEach(function (r) {
       var v = verdictAt(r, state.ticket);
+      var be = breakevenShare(r, state.ticket);
       lines.push([r.r, '"' + r.n.replace(/"/g, '""') + '"', '"' + (r.c || '') + '"', r.t, r.d == null ? '' : r.d,
-        r.o, r.lv, r.v, r.lo, r.hi, VD_NAME[v.vd], v.net, v.ph].join(','));
+        r.o, r.lv, r.v, r.lo, r.hi, VD_NAME[v.vd], v.net, v.ph, be == null ? 'never' : Math.round(be * 1000) / 10].join(','));
     });
     download('token-launch-radar.csv', lines.join('\n'), 'text/csv');
   }
@@ -310,7 +331,8 @@
       as_of: R.as_of, model: R.model_version, ticket: state.ticket,
       rows: R.rows.map(function (r) {
         var v = verdictAt(r, state.ticket);
-        return { rank: r.r, slug: r.s, name: r.n, category: r.c, tvl_usd: r.t, odds: r.o, launch_value_usd: r.lv, implied_value_usd: r.v, verdict: VD_NAME[v.vd], net_usd: v.net, per_hour_usd: v.ph, farm_steps: r.steps };
+        var be = breakevenShare(r, state.ticket);
+        return { rank: r.r, slug: r.s, name: r.n, category: r.c, tvl_usd: r.t, odds: r.o, launch_value_usd: r.lv, implied_value_usd: r.v, verdict: VD_NAME[v.vd], net_usd: v.net, per_hour_usd: v.ph, farms_at_drop_share_pct: be == null ? null : Math.round(be * 1000) / 10, farm_steps: r.steps };
       }),
     }, null, 1), 'application/json');
   }
@@ -327,6 +349,7 @@
     { k: 'v', label: 'Implied value', num: true },
     { k: 'net', label: 'Verdict — net of fees', num: true },
     { k: 'ph', label: '$/hour', num: true },
+    { k: 'be', label: 'Farms at', num: true },
   ];
 
   function visible() {
@@ -350,6 +373,7 @@
       var va, vb;
       if (key === 'net') { va = verdictAt(a, state.ticket).net; vb = verdictAt(b, state.ticket).net; }
       else if (key === 'ph') { va = verdictAt(a, state.ticket).ph; vb = verdictAt(b, state.ticket).ph; }
+      else if (key === 'be') { va = breakevenShare(a, state.ticket); vb = breakevenShare(b, state.ticket); va = va == null ? Infinity : va; vb = vb == null ? Infinity : vb; }
       else if (key === 'n') { return dir * (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); }
       else { va = a[key]; vb = b[key]; }
       if (va == null) va = -Infinity;
@@ -374,6 +398,7 @@
         '<td class="num"><span class="ival">' + money(r.v) + '</span><span class="irange">' + money(r.lo) + ' – ' + money(r.hi) + '</span></td>' +
         '<td class="num"><span class="vbadge vd' + v.vd + '">' + VD_NAME[v.vd] + '</span> <span class="vnet">' + moneyFull(v.net) + '</span></td>' +
         '<td class="num">$' + v.ph.toFixed(0) + '</td>' +
+        '<td class="num">' + breakevenLabel(r, state.ticket) + '</td>' +
         '</tr>';
     }).join('');
     $('board').innerHTML = head + '<tbody>' + body + '</tbody>';
@@ -383,7 +408,7 @@
       th.addEventListener('click', function () {
         var k = th.getAttribute('data-k');
         if (state.sortKey === k) state.sortDir *= -1;
-        else { state.sortKey = k; state.sortDir = k === 'n' ? 1 : -1; if (k === 'r') state.sortDir = 1; }
+        else { state.sortKey = k; state.sortDir = k === 'n' || k === 'be' ? 1 : -1; if (k === 'r') state.sortDir = 1; }
         renderBoard();
       });
     });
@@ -439,10 +464,12 @@
       '<tr><td>Season fees (gas on the cheapest realistic route)</td><td class="num">-' + moneyFull(r.fees) + '</td></tr>' +
       '<tr><td><strong>Net of fees</strong></td><td class="num"><strong>' + moneyFull(v.net) + '</strong></td></tr>' +
       '<tr><td>Hands-on time</td><td class="num">' + v.hours + ' hours → <strong>$' + v.ph.toFixed(0) + '/hour</strong></td></tr>' +
+      '<tr><td>Farms at — drop share that clears $' + A.farm_hour_line + '/hour</td><td class="num"><strong>' + breakevenLabel(r, state.ticket) + '</strong></td></tr>' +
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
       '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
-      'so one ticket\'s share is ticket ÷ TVL. Verdicts: FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise.</p>' +
+      'so one ticket\'s share is ticket ÷ TVL. Verdicts: FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise. ' +
+      '\'Farms at\' is the same verdict solved for the drop share instead of the dollars: at that share the row clears $' + A.farm_hour_line + '/hour on this ticket, fees and hours; \'never\' means it would not clear even if farmers received 100% of the launch value. A larger ticket lowers the share — see the sensitivity grid below.</p>' +
       '<h3>Farm plan — do these, in order</h3><ol class="steps">' +
       r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
       '</ol></div></div>';

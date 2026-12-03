@@ -17,7 +17,8 @@ protocol a concrete, costed farm plan.
   (`2b35a8fac8`) is recomputed from the rows on every run.
 - **The four screenshots map to the page:** the ranked board
   (`1-board.png`), one protocol's full breakdown (`2-detail.png`, Nado
-  Spot — how its figure is made, its peer band, its verdict math), the
+  Spot — how its figure is made, its peer band, its verdict math and its
+  breakeven drop share), the
   board filtered to the rows worth farming, sorted by $/hour
   (`3-filtered.png`), and the evidence section itself (`4-evidence.png`:
   the term tests, per-category errors, odds tables and stated limits —
@@ -88,6 +89,15 @@ The program reads the competition's sealed DefiLlama snapshot
    route the protocol supports (an Ethereum-only protocol pays real
    L1 gas, $75 a season, and its verdict says so). Most big names are
    SKIP: a $5,000 ticket is a rounding error inside a $2B protocol.
+   Every row also carries its breakeven drop share — the "Farms at"
+   column: the farmer share of the launch value that would clear the
+   $15/hour line on the same ticket, fees and hours, solved exactly
+   from the verdict's own arithmetic (the drop scales linearly with
+   the share). USDD farms at 19.4%, Curvance at 9.9%; five rows read
+   "never" — Sentora Curator, Steakhouse Financial, Gauntlet, Veda and
+   Nonce Capital would not clear $15/hour even if farmers received
+   100% of the launch value on the $5,000 ticket. A larger ticket
+   lowers every breakeven, which the sensitivity grid shows.
 6. **Full accounting.** All 758 protocols are accounted for exactly once
    on the page: 193 ranked as pre-token, 416 already trading a token,
    149 set aside (wrappers, bridges and duplicate versions, priced
