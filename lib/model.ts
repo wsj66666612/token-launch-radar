@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-11.0',
+  version: 'radar-12.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -88,9 +88,13 @@ export const MODEL = {
 const DERIVATIVE_CATEGORIES = new Set([
   'Bridge',
   'Canonical Bridge',
+  'Cross Chain Bridge',
   'Liquid Staking',
   'Liquid Restaking',
   'Restaked BTC',
+  'Restaking',
+  'Staking Pool',
+  'Stablecoin Wrapper',
   'CEX',
 ]);
 

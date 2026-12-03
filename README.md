@@ -14,7 +14,7 @@ protocol a concrete, costed farm plan.
 - **Run it:** `MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>`
   (Node 22+, nothing to install). Run it twice: the outputs are
   byte-identical, and the board checksum printed on the page
-  (`c6377f05a9`) is recomputed from the rows on every run.
+  (`2b35a8fac8`) is recomputed from the rows on every run.
 - **The four screenshots map to the page:** the ranked board
   (`1-board.png`), one protocol's full breakdown (`2-detail.png`, Nado
   Spot — how its figure is made, its peer band, its verdict math), the
@@ -89,13 +89,20 @@ The program reads the competition's sealed DefiLlama snapshot
    L1 gas, $75 a season, and its verdict says so). Most big names are
    SKIP: a $5,000 ticket is a rounding error inside a $2B protocol.
 6. **Full accounting.** All 758 protocols are accounted for exactly once
-   on the page: 198 ranked as pre-token, 416 already trading a token,
-   144 set aside (wrappers, bridges and duplicate versions, priced
-   through their parents), with a checksum of the board.
+   on the page: 193 ranked as pre-token, 416 already trading a token,
+   149 set aside (wrappers, bridges and duplicate versions, priced
+   through their parents), with a checksum of the board. No bridge and
+   no staked derivative of an already-trading token is ranked — the
+   filter covers the category spellings the snapshot actually uses
+   (Cross Chain Bridge, Restaking, Staking Pool, Stablecoin Wrapper),
+   so a wrapper cannot slip in under a variant name; the three
+   watchlist members in those categories stay ranked because the
+   competition's own watchlist vetted them and its coverage is a hard
+   gate.
 
-The ranked board (`board.json`, 198 rows — the complete genuine
-pre-token universe in the snapshot, the full 40-protocol watchlist
-included), a static offline dashboard (verdict tabs, sortable,
+The ranked board (`board.json`, 193 rows — the genuine pre-token
+universe in the snapshot, the full 40-protocol watchlist included), a
+static offline dashboard (verdict tabs, sortable,
 filterable, CSV/JSON export, per-protocol breakdown) and four
 screenshots (board, detail, farm-verdict view, and the evidence section
 itself — the term tests, per-category errors, odds tables and stated
