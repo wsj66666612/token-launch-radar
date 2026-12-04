@@ -417,6 +417,33 @@
     });
   }
 
+  // Net-yield waterfall for the detail view: the same four numbers as the
+  // verdict table, drawn so the verdict's arithmetic reads in seconds —
+  // expected drop, minus season fees, is the net of fees the $/hour is
+  // priced on; minus the T-bill opportunity cost leaves net over T-bills.
+  // Bars are scaled to the largest absolute value; subtotal bars are
+  // drawn in the ink colour so they read as totals, not inputs.
+  function waterfallHTML(v, r) {
+    var overTbill = v.net - v.tbill;
+    var rows = [
+      { lab: 'Expected drop', val: v.drop },
+      { lab: 'Season fees', val: -r.fees },
+      { lab: 'Net of fees', val: v.net, tot: true },
+      { lab: 'T-bill opportunity cost', val: -v.tbill },
+      { lab: 'Net over T-bills', val: overTbill, tot: true }
+    ];
+    var max = 0;
+    rows.forEach(function (w) { max = Math.max(max, Math.abs(w.val)); });
+    if (!(max > 0)) return '';
+    return '<div class="wf">' + rows.map(function (w) {
+      var cls = w.tot ? 'tot' : (w.val >= 0 ? 'pos' : 'neg');
+      var pct = Math.max(1, Math.round(Math.abs(w.val) / max * 100));
+      return '<div class="wfrow"><span class="wflab">' + w.lab + '</span>' +
+        '<span class="wftrack"><span class="wfbar ' + cls + '" style="width:' + pct + '%"></span></span>' +
+        '<span class="wfval">' + (w.val < 0 ? '-' : '+') + moneyFull(Math.abs(w.val)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
   // ---------- detail ----------
   function openDetail(slug) {
     var r = bySlug[slug];
@@ -467,6 +494,8 @@
       '<tr><td>Farms at — drop share that clears $' + A.farm_hour_line + '/hour</td><td class="num"><strong>' + breakevenLabel(r, state.ticket) + '</strong></td></tr>' +
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
+      waterfallHTML(v, r) +
+      '<p class="dnote">Waterfall, same numbers as the table above: expected drop − season fees = net of fees — the verdict\'s $/hour — and minus the T-bill opportunity cost leaves net over T-bills. At the \'Farms at\' share the drop bar grows until net of fees covers $' + A.farm_hour_line + '/hour.</p>' +
       '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
       'so one ticket\'s share is ticket ÷ TVL. Verdicts: FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise. ' +
       '\'Farms at\' is the same verdict solved for the drop share instead of the dollars: at that share the row clears $' + A.farm_hour_line + '/hour on this ticket, fees and hours; \'never\' means it would not clear even if farmers received 100% of the launch value. A larger ticket lowers the share — see the sensitivity grid below.</p>' +

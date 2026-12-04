@@ -91,6 +91,15 @@ table.board{width:100%;border-collapse:collapse;font-size:13.5px}
 .dnote{color:var(--muted);font-size:12.5px}
 .rangebar{position:relative;height:10px;background:linear-gradient(90deg,#1d5c3a,#3ddc84,#1d5c3a);border-radius:6px;margin:12px 2px 8px}
 .rangepoint{position:absolute;top:-4px;width:4px;height:18px;background:var(--ink);border-radius:2px;transform:translateX(-2px);box-shadow:0 0 6px rgba(0,0,0,.6)}
+.wf{margin:10px 0 4px}
+.wfrow{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12.5px}
+.wflab{width:150px;color:var(--muted);text-align:right;flex:none}
+.wftrack{flex:1;height:14px;background:#101a13;border-radius:4px;overflow:hidden}
+.wfbar{display:block;height:100%;border-radius:4px}
+.wfbar.pos{background:#3ddc84}
+.wfbar.neg{background:#e5484d}
+.wfbar.tot{background:var(--ink)}
+.wfval{width:76px;text-align:right;font-family:var(--mono);color:var(--ink);flex:none}
 .steps{margin:0;padding-left:20px;color:var(--muted);font-size:13.5px}
 .steps li{margin-bottom:9px}
 .chartwrap,.liveref,.yardstick{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:14px 0}

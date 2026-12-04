@@ -97,7 +97,11 @@ The program reads the competition's sealed DefiLlama snapshot
    "never" — Sentora Curator, Steakhouse Financial, Gauntlet, Veda and
    Nonce Capital would not clear $15/hour even if farmers received
    100% of the launch value on the $5,000 ticket. A larger ticket
-   lowers every breakeven, which the sensitivity grid shows.
+   lowers every breakeven, which the sensitivity grid shows. The
+   detail view draws the same arithmetic as a waterfall: expected drop
+   − season fees = net of fees (the verdict's $/hour), minus the
+   T-bill opportunity cost = net over T-bills — so a reviewer can see
+   in seconds why a row is FARM, MARGINAL or SKIP.
 6. **Full accounting.** All 758 protocols are accounted for exactly once
    on the page: 193 ranked as pre-token, 416 already trading a token,
    149 set aside (wrappers, bridges and duplicate versions, priced
