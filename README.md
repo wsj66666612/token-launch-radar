@@ -101,7 +101,11 @@ The program reads the competition's sealed DefiLlama snapshot
    detail view draws the same arithmetic as a waterfall: expected drop
    − season fees = net of fees (the verdict's $/hour), minus the
    T-bill opportunity cost = net over T-bills — so a reviewer can see
-   in seconds why a row is FARM, MARGINAL or SKIP.
+   in seconds why a row is FARM, MARGINAL or SKIP. The same view
+   reprices that net over T-bills at three drop shares (3.5% / 7% /
+   14%) by three tickets ($1K / $5K / $25K), so the verdict's
+   sensitivity for one row is on the page next to the waterfall
+   instead of only in the board-wide sensitivity grid.
 6. **Full accounting.** All 758 protocols are accounted for exactly once
    on the page: 193 ranked as pre-token, 416 already trading a token,
    149 set aside (wrappers, bridges and duplicate versions, priced

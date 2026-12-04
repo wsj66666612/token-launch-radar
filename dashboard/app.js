@@ -444,6 +444,31 @@
     }).join('') + '</div>';
   }
 
+  // Net-over-T-bills matrix for the detail view: the same verdict
+  // arithmetic, repriced at three drop shares and three tickets — the
+  // grid the sensitivity section shows board-wide, for this one row.
+  // Each cell is expected drop - season fees - the T-bill cost of
+  // parking that ticket for the season, i.e. the waterfall's final
+  // line at other assumptions. The outlined cell is the board's own
+  // $5,000 / 7% assumption.
+  function matrixHTML(r) {
+    var shares = [0.035, 0.07, 0.14];
+    var tickets = [1000, 5000, 25000];
+    var head = '<tr><th>Drop share \\ ticket</th>' + tickets.map(function (t) {
+      return '<th class="num">' + money(t) + '</th>';
+    }).join('') + '</tr>';
+    var body = shares.map(function (s) {
+      return '<tr><td>' + (Math.round(s * 1000) / 10) + '% to farmers</td>' + tickets.map(function (t) {
+        var vv = verdictAt(r, t, s);
+        var over = vv.net - vv.tbill;
+        var base = t === state.ticket && Math.abs(s - A.drop_share) < 1e-9;
+        return '<td class="num' + (over >= 0 ? ' mxpos' : ' mxneg') + (base ? ' mxboard' : '') + '">' + moneyFull(over) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return '<h3>Net over T-bills — drop share x ticket</h3>' +
+      '<table class="dtable mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+  }
+
   // ---------- detail ----------
   function openDetail(slug) {
     var r = bySlug[slug];
@@ -496,6 +521,8 @@
       '</table>' +
       waterfallHTML(v, r) +
       '<p class="dnote">Waterfall, same numbers as the table above: expected drop − season fees = net of fees — the verdict\'s $/hour — and minus the T-bill opportunity cost leaves net over T-bills. At the \'Farms at\' share the drop bar grows until net of fees covers $' + A.farm_hour_line + '/hour.</p>' +
+      matrixHTML(r) +
+      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket — expected drop, minus season fees, minus the T-bill cost of parking that ticket for the season. The outlined cell is this board\'s own $5,000 / 7% assumption, the same number the waterfall ends on. Read across a row for a bigger ticket, down a column for a bigger drop share.</p>' +
       '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
       'so one ticket\'s share is ticket ÷ TVL. Verdicts: FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise. ' +
       '\'Farms at\' is the same verdict solved for the drop share instead of the dollars: at that share the row clears $' + A.farm_hour_line + '/hour on this ticket, fees and hours; \'never\' means it would not clear even if farmers received 100% of the launch value. A larger ticket lowers the share — see the sensitivity grid below.</p>' +

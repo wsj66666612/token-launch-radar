@@ -100,6 +100,13 @@ table.board{width:100%;border-collapse:collapse;font-size:13.5px}
 .wfbar.neg{background:#e5484d}
 .wfbar.tot{background:var(--ink)}
 .wfval{width:76px;text-align:right;font-family:var(--mono);color:var(--ink);flex:none}
+.mx th{text-align:right;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:5px 6px;border-bottom:1px solid var(--line)}
+.mx th:first-child{text-align:left}
+.mx td{padding:5px 6px;border-bottom:1px solid #182219;font-family:var(--mono)}
+.mx td:first-child{color:var(--muted);font-family:inherit}
+.mx td.mxpos{color:var(--accent)}
+.mx td.mxneg{color:var(--down)}
+.mx td.mxboard{outline:1px solid var(--accent);outline-offset:-1px;font-weight:700}
 .steps{margin:0;padding-left:20px;color:var(--muted);font-size:13.5px}
 .steps li{margin-bottom:9px}
 .chartwrap,.liveref,.yardstick{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:14px 0}
