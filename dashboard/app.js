@@ -476,7 +476,6 @@
     state.detail = slug;
     document.body.classList.add('focus-detail');
     var v = verdictAt(r, state.ticket);
-    var peers = R.live.filter(function (l) { return l.category === r.c; }).slice(0, 5);
     var pos = (Math.log(r.v) - Math.log(r.lo)) / Math.max(0.0001, Math.log(r.hi) - Math.log(r.lo));
     pos = Math.max(0, Math.min(1, pos));
     $('detail').innerHTML =
@@ -504,10 +503,14 @@
       '<p class="dnote">Reading the same protocol off its peer band instead of the curve: ' + moneyFull(r.lo) +
       ' at the 25th percentile of peer multiples, ' + moneyFull(r.hi) + ' at the 75th. The marker is this board\'s price on a log scale. ' +
       'Peer multiples in this group run ' + r.blo.toFixed(2) + 'x – ' + r.bhi.toFixed(2) + 'x TVL (25th–75th).</p>' +
-      (peers.length ? '<h3>Already trading in this category</h3><table class="dtable">' + peers.map(function (l) {
-        return '<tr><td>' + esc(l.name) + '</td><td class="num">' + money(l.mcap_usd) + ' cap · ' +
-          (l.multiple == null ? '—' : l.multiple.toFixed(2) + 'x') + '</td></tr>';
-      }).join('') + '</table>' : '') +
+      (r.lp && r.lp.length ? '<h3>Nearest priced peers — leave-one-out</h3>' +
+      '<table class="dtable"><tr><th>Peer</th><th class="num">TVL</th><th class="num">Actual cap</th><th class="num">Model cap</th><th class="num">Miss</th></tr>' +
+      r.lp.map(function (p) {
+        var miss = p.miss >= 1 ? '×' + p.miss.toFixed(2) + ' over' : '×' + (1 / p.miss).toFixed(2) + ' under';
+        var otherCat = p.c !== r.c ? ' <span class="small">(' + esc(p.c || '—') + ')</span>' : '';
+        return '<tr><td>' + esc(p.n) + otherCat + '</td><td class="num">' + money(p.t) + '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' + miss + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p class="dnote">Each peer priced by a model fitted without it — the fit never saw the peer it prices. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more, including the ×139.82-type outliers other boards also show.</p>' : '') +
       '</div><div class="dcol">' +
       '<h3>Farm verdict — the ' + money(state.ticket) + ' ticket, costed</h3>' +
       '<table class="dtable">' +

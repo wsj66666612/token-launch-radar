@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-15.0',
+  version: 'radar-16.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -537,6 +537,82 @@ export function pricedPeers(protocols: SnapshotProtocol[]): SnapshotProtocol[] {
 /** Protocols whose tokens already trade with a usable market cap: the test set. */
 export function liveTestSet(snapshot: Snapshot): SnapshotProtocol[] {
   return pricedPeers(snapshot.protocols);
+}
+
+/**
+ * One priced peer, priced by a model fitted without it — the same
+ * leave-one-out prediction the evidence section's ×3.23 is built from
+ * (see evaluateModel). `miss` is actual ÷ model: above 1 the token
+ * trades over what the model would have priced it at, below 1 under.
+ */
+export interface LooPeer {
+  n: string;
+  c: string | null;
+  t: number;
+  a: number;
+  p: number;
+  miss: number;
+}
+
+/**
+ * Leave-one-out predictions for every priced peer, using exactly the
+ * prediction evaluateModel grades: the most specific curve available
+ * (category, then family, then global) refitted without the peer,
+ * the kept terms, and the peer band's clamp. The median factor over
+ * this map is evidence.final_loo, so the detail table and the
+ * evidence section can never disagree.
+ */
+export function leaveOneOutPredictions(
+  snapshot: Snapshot,
+  terms: ValueTerms,
+): Map<string, { pred: number; actual: number }> {
+  const live = liveTestSet(snapshot);
+  const out = new Map<string, { pred: number; actual: number }>();
+  for (const s of live) {
+    const pool = live.filter((x) => x.slug !== s.slug);
+    const { band } = bandFor(s, peerMultiples(pool));
+    const pred = predictLaunch(s, fitCurves(pool), terms, band, snapshot.as_of).value;
+    out.set(s.slug, { pred, actual: s.mcap_usd! });
+  }
+  return out;
+}
+
+/**
+ * The five priced peers nearest in size to a board row: same category
+ * first, then by |ln TVL − ln row TVL|, slug breaking ties so the
+ * choice is deterministic. Thin categories are filled from other
+ * categories — the peer's own category is shown in the table, so a
+ * cross-category fill is visible, never hidden.
+ */
+export function nearestLooPeers(
+  row: SnapshotProtocol,
+  snapshot: Snapshot,
+  loo: Map<string, { pred: number; actual: number }>,
+): LooPeer[] {
+  const live = liveTestSet(snapshot);
+  const byDistance = (a: SnapshotProtocol, b: SnapshotProtocol): number => {
+    const sameA = a.category === row.category ? 0 : 1;
+    const sameB = b.category === row.category ? 0 : 1;
+    if (sameA !== sameB) return sameA - sameB;
+    const da = Math.abs(Math.log(a.tvl_usd) - Math.log(row.tvl_usd));
+    const db = Math.abs(Math.log(b.tvl_usd) - Math.log(row.tvl_usd));
+    if (da !== db) return da - db;
+    return a.slug < b.slug ? -1 : 1;
+  };
+  return [...live]
+    .sort(byDistance)
+    .slice(0, 5)
+    .map((p) => {
+      const { pred, actual } = loo.get(p.slug)!;
+      return {
+        n: p.name,
+        c: p.category,
+        t: p.tvl_usd,
+        a: actual,
+        p: Math.max(1, Math.round(pred)),
+        miss: Math.round((actual / Math.max(1, pred)) * 1000) / 1000,
+      };
+    });
 }
 
 /** Geometric-mean multiplicative error: x2.5 means predictions are typically 2.5x off. */
@@ -1166,6 +1242,8 @@ export interface RadarData {
     net: number; ph: number; vd: number; fees: number; hr: number; drop: number;
     mf: number; ob: string; mb: string; cn: number; sl: number; fm: number;
     blo: number; bhi: number; steps: string[];
+    /** Five nearest priced peers, each priced by a model fitted without it. */
+    lp: LooPeer[];
   }>;
   live: LiveRow[];
   /** The yardstick itself: peer multiple band per category, for the methodology table. */
@@ -1205,9 +1283,11 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const peers = peerMultiples(snapshot.protocols);
   const curves = fitCurves(pricedPeers(snapshot.protocols));
   const { terms, evidence } = evaluateModel(snapshot);
+  const loo = leaveOneOutPredictions(snapshot, terms);
   const oddsModel = buildOddsModel(snapshot);
   const watch = new Set(snapshot.watchlist);
   const subjects = selectSubjects(snapshot);
+  const bySlug = new Map(subjects.map((p) => [p.slug, p]));
 
   const priced = subjects.map((p) => {
     const { launch, launch_low, launch_high, parts } = priceProtocol(p, peers, curves, terms, evidence.calibration_k, snapshot.as_of);
@@ -1331,6 +1411,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       blo: r.model.band_lo_multiple,
       bhi: r.model.band_hi_multiple,
       steps: r.farm_steps,
+      lp: nearestLooPeers(bySlug.get(r.slug)!, snapshot, loo),
     })),
     live,
     peer_table: [...peers.byCategory.entries()]

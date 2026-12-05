@@ -17,7 +17,8 @@ protocol a concrete, costed farm plan.
   (`2b35a8fac8`) is recomputed from the rows on every run.
 - **The four screenshots map to the page:** the ranked board
   (`1-board.png`), one protocol's full breakdown (`2-detail.png`, Nado
-  Spot — how its figure is made, its peer band, its verdict math and its
+  Spot — how its figure is made, its peer band, its five nearest priced
+  peers priced leave-one-out with the miss shown, its verdict math and its
   breakeven drop share), the
   board filtered to the rows worth farming, sorted by $/hour
   (`3-filtered.png`), and the evidence section itself (`4-evidence.png`:
@@ -43,7 +44,13 @@ The program reads the competition's sealed DefiLlama snapshot
    peers* (live token, TVL ≥ $10M, cap ≤ 30× TVL: caps that can be read off
    TVL at all), per category where a category has enough peers, with the
    fitted multiple clamped inside the peer band it is read against. The
-   band's quartiles become each row's published range.
+   band's quartiles become each row's published range. The detail view
+   names the five priced peers nearest in size to the row (same category
+   first, then by |ln TVL − ln row TVL|, filled from other categories
+   when a category is thin) and prices each one with a model fitted
+   without it, showing the miss — actual ÷ model — as-is, outliers
+   included. Those are the same leave-one-out predictions the evidence
+   section's ×3.23 median error is built from.
 2. **Launch odds** — the chance a token ever comes — come from the
    snapshot's own launch record: how often protocols of the same listed
    age, nudged by their category's record, already have a token.

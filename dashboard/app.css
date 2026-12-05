@@ -85,6 +85,8 @@ table.board{width:100%;border-collapse:collapse;font-size:13.5px}
 .detail h3{margin:14px 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--faint)}
 .detail h3:first-child{margin-top:0}
 .dtable{font-size:13px;width:100%;border-collapse:collapse}
+.dtable th{text-align:left;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:5px 4px;border-bottom:1px solid var(--line)}
+.dtable th.num{text-align:right}
 .dtable td{padding:5px 4px;border-bottom:1px solid #182219;color:var(--muted)}
 .dtable td.num{text-align:right;color:var(--ink);font-family:var(--mono)}
 .dtable td.small{font-size:12px}
