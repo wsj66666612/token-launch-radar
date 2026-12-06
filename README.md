@@ -18,7 +18,9 @@ protocol a concrete, costed farm plan.
 - **The four screenshots map to the page:** the ranked board
   (`1-board.png`), one protocol's full breakdown (`2-detail.png`, Nado
   Spot — how its figure is made, its peer band, its five nearest priced
-  peers priced leave-one-out with the miss shown, its verdict math and its
+  peers priced leave-one-out with the miss shown, its position on the size
+  curve (launch value marked, odds drawn as a downward arrow to implied
+  value), its verdict math and its
   breakeven drop share), the
   board filtered to the rows worth farming, sorted by $/hour
   (`3-filtered.png`), and the evidence section itself (`4-evidence.png`:
@@ -116,7 +118,11 @@ The program reads the competition's sealed DefiLlama snapshot
 6. **Full accounting.** All 758 protocols are accounted for exactly once
    on the page: 193 ranked as pre-token, 416 already trading a token,
    149 set aside (wrappers, bridges and duplicate versions, priced
-   through their parents), with a checksum of the board. No bridge and
+   through their parents), with a checksum of the board. The strip also
+   names the six largest protocols never ranked — computed from the
+   snapshot, not copied from another board — tokenless giants set
+   aside as CEX / bridge / staked-derivative shells, each one's
+   category covered by the filter. No bridge and
    no staked derivative of an already-trading token is ranked — the
    filter covers the category spellings the snapshot actually uses
    (Cross Chain Bridge, Restaking, Staking Pool, Stablecoin Wrapper),

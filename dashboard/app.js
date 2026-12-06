@@ -110,7 +110,9 @@
     ' set aside (wrappers, bridges and duplicate versions, priced through their parents)</span>' +
     '<span>ledger ' + I.total + '/' + I.total + ' · watchlist ' + R.watchlist_size + '/' + R.watchlist_size +
     ' · board checksum ' + esc(I.checksum) + '</span>' +
-    '<span>board totals ' + money(R.board_tvl_usd) + ' TVL → ' + money(R.board_implied_usd) + ' implied</span>';
+    '<span>board totals ' + money(R.board_tvl_usd) + ' TVL → ' + money(R.board_implied_usd) + ' implied</span>' +
+    (I.giants && I.giants.length ? '<span>never ranked — set aside as CEX / bridge / staked-derivative shells: ' +
+    I.giants.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '');
 
   // ---------- KPI cards ----------
   function renderKpis() {
@@ -470,6 +472,73 @@
   }
 
   // ---------- detail ----------
+  // On the size curve: this row against the 99 priced peers, log-log.
+  // The marker is the launch value; the arrow drops it by its launch odds
+  // to the implied value — odds shown as a move, never hidden inside the
+  // dot. (A marker plotted on implied value itself would put a
+  // value-x-odds number on a value-vs-TVL curve: the wrong units.)
+  function sizeCurveHTML(r) {
+    var peers = R.peers;
+    var W = 560, H = 200, PL = 50, PR = 16, PT = 12, PB = 30;
+    var xs = peers.map(function (p) { return Math.log(p.t); });
+    var ys = peers.map(function (p) { return Math.log(p.m); });
+    var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs));
+    var y0 = Math.floor(Math.min.apply(null, ys.concat([Math.log(r.v)])));
+    var y1 = Math.ceil(Math.max.apply(null, ys.concat([Math.log(r.lv)])));
+    var X = function (lv) { return PL + (lv - x0) / (x1 - x0) * (W - PL - PR); };
+    var Y = function (lv) { return PT + (y1 - lv) / (y1 - y0) * (H - PT - PB); };
+    var looNames = {};
+    r.lp.forEach(function (p) { looNames[p.n] = true; });
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="szsvg" role="img">' +
+      '<defs><clipPath id="szclip"><rect x="' + PL + '" y="' + PT + '" width="' + (W - PL - PR) + '" height="' + (H - PT - PB) + '"/></clipPath>' +
+      '<marker id="szarr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#3ddc84"/></marker></defs>';
+    var e;
+    for (e = 6; e <= 12; e++) {
+      var xv = Math.pow(10, e);
+      if (xv >= Math.exp(x0) && xv <= Math.exp(x1)) {
+        s += '<line x1="' + X(Math.log(xv)).toFixed(1) + '" y1="' + PT + '" x2="' + X(Math.log(xv)).toFixed(1) + '" y2="' + (H - PB) + '" class="szgrid"/>' +
+          '<text x="' + X(Math.log(xv)).toFixed(1) + '" y="' + (H - 10) + '" class="sztick">' + esc(money(xv)) + '</text>';
+      }
+    }
+    for (e = 5; e <= 12; e++) {
+      var yv = Math.pow(10, e);
+      if (yv >= Math.exp(y0) && yv <= Math.exp(y1)) {
+        s += '<line x1="' + PL + '" y1="' + Y(Math.log(yv)).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(Math.log(yv)).toFixed(1) + '" class="szgrid"/>' +
+          '<text x="' + (PL - 6) + '" y="' + (Y(Math.log(yv)).toFixed(1) + 3) + '" class="sztick szr">' + esc(money(yv)) + '</text>';
+      }
+    }
+    // P25–P75 peer-multiple band: two lines of slope 1 in log space.
+    var blo = Math.log(r.blo), bhi = Math.log(r.bhi);
+    s += '<g clip-path="url(#szclip)"><polygon class="szband" points="' +
+      X(x0).toFixed(1) + ',' + Y(x0 + blo).toFixed(1) + ' ' + X(x1).toFixed(1) + ',' + Y(x1 + blo).toFixed(1) + ' ' +
+      X(x1).toFixed(1) + ',' + Y(x1 + bhi).toFixed(1) + ' ' + X(x0).toFixed(1) + ',' + Y(x0 + bhi).toFixed(1) + '"/></g>';
+    // Fitted value curve: passes through the row's curve value (launch ÷ momentum) at its TVL.
+    var a = Math.log(r.lv / r.mf) - r.sl * Math.log(r.t);
+    var pts = [];
+    for (var i = 0; i <= 60; i++) {
+      var lx = x0 + (x1 - x0) * i / 60;
+      pts.push(X(lx).toFixed(1) + ',' + Y(a + r.sl * lx).toFixed(1));
+    }
+    s += '<g clip-path="url(#szclip)"><polyline class="szcurve" points="' + pts.join(' ') + '"/>';
+    s += peers.map(function (p) {
+      return '<circle cx="' + X(Math.log(p.t)).toFixed(1) + '" cy="' + Y(Math.log(p.m)).toFixed(1) + '" r="' +
+        (looNames[p.n] ? '4.2' : '2.4') + '" class="' + (looNames[p.n] ? 'szloo' : 'szdot') + '"/>';
+    }).join('');
+    var mx = X(Math.log(r.t)), my = Y(Math.log(r.lv)), iy = Y(Math.log(r.v));
+    s += '<line x1="' + mx.toFixed(1) + '" y1="' + (my + 8).toFixed(1) + '" x2="' + mx.toFixed(1) + '" y2="' + (iy - 5).toFixed(1) + '" class="szarrow" marker-end="url(#szarr)"/></g>';
+    var labRight = mx < W - 150;
+    var lx2 = labRight ? mx + 10 : mx - 10;
+    var anch = labRight ? 'start' : 'end';
+    s += '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="5.5" class="szrow"/>' +
+      '<text x="' + lx2.toFixed(1) + '" y="' + (my - 8).toFixed(1) + '" class="szlab" text-anchor="' + anch + '">launch ' + esc(moneyFull(r.lv)) + '</text>' +
+      '<text x="' + lx2.toFixed(1) + '" y="' + (iy + 14).toFixed(1) + '" class="szlab2" text-anchor="' + anch + '">implied ' + esc(moneyFull(r.v)) + ' (x odds ' + Math.round(r.o * 100) + '%)</text></svg>';
+    return '<h3>On the size curve</h3>' + s +
+      '<p class="dnote">Dots: the ' + peers.length + ' priced peers (TVL vs actual cap, log axes). Line: this row\'s fitted value curve. ' +
+      'Band: its P25–P75 peer band. Green dots: the five leave-one-out peers above. Marker: the launch value' +
+      (r.mf !== 1 ? ' (curve value x ' + r.mf.toFixed(3) + ' momentum, so it sits just off the line)' : '') +
+      '; the arrow drops it by its launch odds to the implied value.</p>';
+  }
+
   function openDetail(slug) {
     var r = bySlug[slug];
     if (!r) return;
@@ -511,6 +580,7 @@
         return '<tr><td>' + esc(p.n) + otherCat + '</td><td class="num">' + money(p.t) + '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' + miss + '</td></tr>';
       }).join('') + '</table>' +
       '<p class="dnote">Each peer priced by a model fitted without it — the fit never saw the peer it prices. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more, including the ×139.82-type outliers other boards also show.</p>' : '') +
+      (r.lp && r.lp.length ? sizeCurveHTML(r) : '') +
       '</div><div class="dcol">' +
       '<h3>Farm verdict — the ' + money(state.ticket) + ' ticket, costed</h3>' +
       '<table class="dtable">' +

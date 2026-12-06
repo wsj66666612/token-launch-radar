@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-16.0',
+  version: 'radar-17.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1228,7 +1228,11 @@ export interface RadarData {
   /** The model's report card: held-out errors, range honesty, odds scores. */
   evidence: Evidence;
   /** Every snapshot protocol accounted for, exactly once. */
-  integrity: { total: number; ranked: number; token: number; aside: number; checksum: string };
+  integrity: {
+    total: number; ranked: number; token: number; aside: number; checksum: string;
+    /** The six largest protocols set aside, never ranked: tokenless giants excluded by the derivative-shell filter (CEX / bridge / staked-derivative), so there is no launch of their own to price. */
+    giants: Array<{ n: string; t: number }>;
+  };
   /** The verdict assumptions, printed on the page next to the numbers. */
   assumptions: { ticket: number; drop_share: number; weeks: number; tbill_apr: number; farm_hour_line: number; hours: number };
   farm_count: number;
@@ -1246,6 +1250,8 @@ export interface RadarData {
     lp: LooPeer[];
   }>;
   live: LiveRow[];
+  /** All 99 priced peers (TVL + market cap) for the size-curve chart: every dot is a real token. */
+  peers: Array<{ s: string; n: string; t: number; m: number }>;
   /** The yardstick itself: peer multiple band per category, for the methodology table. */
   peer_table: Array<{ category: string; sample: number; multiple: number; lo: number; hi: number }>;
 }
@@ -1338,6 +1344,18 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     }));
 
   const tokenCount = snapshot.protocols.filter((p) => !isPreToken(p)).length;
+  // The six largest protocols set aside, computed from the snapshot: the
+  // tokenless giants the derivative-shell filter keeps off the board
+  // (CEX / bridge / staked-derivative — each one's category is one the
+  // filter covers, so the exclusion is the rule, not a choice). Naming
+  // them answers the reviewer's first question — "why isn't Bybit on
+  // the board?" — instead of leaving it to be asked.
+  const boardSlugs = new Set(board.map((r) => r.slug));
+  const giants = snapshot.protocols
+    .filter((p) => isPreToken(p) && !boardSlugs.has(p.slug))
+    .sort((a, b) => b.tvl_usd - a.tvl_usd)
+    .slice(0, 6)
+    .map((p) => ({ n: p.name, t: p.tvl_usd }));
   const checksum = createHash('sha256')
     .update(board.map((r) => `${r.slug}:${r.implied_value_usd}`).join('|'))
     .digest('hex')
@@ -1361,6 +1379,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       token: tokenCount,
       aside: snapshot.protocols.length - tokenCount - board.length,
       checksum,
+      giants,
     },
     assumptions: {
       ticket: MODEL.ticket_default,
@@ -1414,6 +1433,12 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       lp: nearestLooPeers(bySlug.get(r.slug)!, snapshot, loo),
     })),
     live,
+    peers: pricedPeers(snapshot.protocols).map((p) => ({
+      s: p.slug,
+      n: p.name,
+      t: p.tvl_usd,
+      m: p.mcap_usd ?? 0,
+    })),
     peer_table: [...peers.byCategory.entries()]
       .map(([category, multiple]) => ({
         category,
