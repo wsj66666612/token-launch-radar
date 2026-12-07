@@ -579,7 +579,7 @@
         var otherCat = p.c !== r.c ? ' <span class="small">(' + esc(p.c || '—') + ')</span>' : '';
         return '<tr><td>' + esc(p.n) + otherCat + '</td><td class="num">' + money(p.t) + '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' + miss + '</td></tr>';
       }).join('') + '</table>' +
-      '<p class="dnote">Each peer priced by a model fitted without it — the fit never saw the peer it prices. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more, including the ×139.82-type outliers other boards also show.</p>' : '') +
+      '<p class="dnote">Each peer priced by a model fitted without it — the fit never saw the peer it prices. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more.</p>' : '') +
       (r.lp && r.lp.length ? sizeCurveHTML(r) : '') +
       '</div><div class="dcol">' +
       '<h3>Farm verdict — the ' + money(state.ticket) + ' ticket, costed</h3>' +
@@ -593,15 +593,23 @@
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
       waterfallHTML(v, r) +
-      '<p class="dnote">Waterfall, same numbers as the table above: expected drop − season fees = net of fees — the verdict\'s $/hour — and minus the T-bill opportunity cost leaves net over T-bills. At the \'Farms at\' share the drop bar grows until net of fees covers $' + A.farm_hour_line + '/hour.</p>' +
+      '<p class="dnote">Waterfall, same numbers as the table above: expected drop − season fees = net of fees — the verdict\'s $/hour — and minus the T-bill cost leaves net over T-bills.</p>' +
       matrixHTML(r) +
-      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket — expected drop, minus season fees, minus the T-bill cost of parking that ticket for the season. The outlined cell is this board\'s own $5,000 / 7% assumption, the same number the waterfall ends on. Read across a row for a bigger ticket, down a column for a bigger drop share.</p>' +
+      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket. The outlined cell is this board\'s $5,000 / 7% assumption, the same number the waterfall ends on.</p>' +
       '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
-      'so one ticket\'s share is ticket ÷ TVL. Verdicts: FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise. ' +
-      '\'Farms at\' is the same verdict solved for the drop share instead of the dollars: at that share the row clears $' + A.farm_hour_line + '/hour on this ticket, fees and hours; \'never\' means it would not clear even if farmers received 100% of the launch value. A larger ticket lowers the share — see the sensitivity grid below.</p>' +
-      '<h3>Farm plan — do these, in order</h3><ol class="steps">' +
-      r.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
-      '</ol></div></div>';
+      'so one ticket\'s share is ticket ÷ TVL. FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise.</p>' +
+      '<h3>Farm plan — 8 steps, costed on ' + esc(r.sc) + ' (~$' + r.pc.toFixed(2) + ' per session)</h3>' +
+      '<table class="dtable plantable"><tr><th>#</th><th>When</th><th>Action</th><th class="num">Cost</th><th class="num">Time</th></tr>' +
+      r.steps.map(function (s, i) {
+        var sp = r.sp[i];
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(sp.d) + '</td><td>' + esc(s) + '</td><td class="num">' +
+          (sp.c === 0 ? '—' : '$' + sp.c.toFixed(2)) + '</td><td class="num">' + (sp.m === 0 ? '—' : sp.m + ' min') + '</td></tr>';
+      }).join('') +
+      '<tr class="plantot"><td></td><td>Season total</td><td>adds up to the verdict above — fees and hours, nothing more</td><td class="num"><strong>$' +
+      r.sp.reduce(function (a, s) { return a + s.c; }, 0).toFixed(2) + '</strong></td><td class="num"><strong>' +
+      r.sp.reduce(function (a, s) { return a + s.m; }, 0) + ' min</strong></td></tr></table>' +
+      '<p class="dnote">Costs are the season fees the verdict prices. The $5,000 ticket is capital, not a cost.</p>' +
+      '</div></div>';
     $('detail').hidden = false;
     $('d-close').addEventListener('click', function () {
       state.detail = '';

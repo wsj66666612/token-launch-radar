@@ -90,13 +90,16 @@ The program reads the competition's sealed DefiLlama snapshot
    of launch value × the ticket's share of TVL), minus the season's
    fees, per hour of work — FARM at $15/hour or better, MARGINAL or
    SKIP, repriced live when the ticket changes. The plan and the
-   verdict share one set of numbers by construction: the six-step
+   verdict share one set of numbers by construction: the eight-step
    farm plan is written from a single time budget (about 5 hours a
    season) and the verdict divides by exactly that sum — add up the
    minutes in a plan and you get the hours in its $/hour — and the
    fees are priced on the session chain the plan names, the cheapest
    route the protocol supports (an Ethereum-only protocol pays real
-   L1 gas, $75 a season, and its verdict says so). Most big names are
+   L1 gas, $75 a season, and its verdict says so). Each step carries
+   its own day, cost and minutes in the detail view, and the table
+   totals them: the costs add to the verdict's fees and the minutes
+   to its hours, nothing more. Most big names are
    SKIP: a $5,000 ticket is a rounding error inside a $2B protocol.
    Every row also carries its breakeven drop share — the "Farms at"
    column: the farmer share of the launch value that would clear the

@@ -57,6 +57,24 @@ const missing = snapshot.watchlist.filter((s) => !slugs.has(s));
 gate('coverage', missing.length === 0, missing.length ? `missing ${missing.join(', ')}` : `all ${snapshot.watchlist.length} watchlist slugs present`);
 gate('farm_steps', stepsOk, 'every row 3-12 steps, each 20-600 chars');
 
+// Plan integrity (radar-18.0): every row's 8 structured plan steps must add
+// up to the verdict — costs to fees, minutes to hours — so the plan a
+// reader sees is the plan the verdict was priced on.
+const radarJs = readFileSync(join(out, 'data.js'), 'utf8');
+const radar = JSON.parse(radarJs.replace(/^window\.RADAR\s*=\s*/, '').replace(/;\s*$/, ''));
+let planOk = true;
+let planDetail = '';
+for (const r of radar.rows) {
+  const sp = r.sp;
+  if (!Array.isArray(sp) || sp.length !== 8 || sp.length !== r.steps.length) { planOk = false; planDetail = `row ${r.s}: ${sp?.length ?? 0} structured steps`; break; }
+  const costSum = sp.reduce((a, s) => a + s.c, 0);
+  const minSum = sp.reduce((a, s) => a + s.m, 0);
+  if (Math.abs(costSum - r.fees) > 0.001 || minSum !== Math.round(r.hr * 60)) {
+    planOk = false; planDetail = `row ${r.s}: cost $${costSum} vs fees $${r.fees}, ${minSum} min vs ${Math.round(r.hr * 60)} min`; break;
+  }
+}
+gate('plan_integrity', planOk, planOk ? `${radar.rows.length} rows, 8 steps each, costs = fees, minutes = hours` : planDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

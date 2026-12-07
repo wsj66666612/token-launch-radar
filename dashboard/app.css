@@ -122,9 +122,12 @@ table.mini{font-size:13px}
 .colophon strong{color:var(--muted)}
 body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero,body.focus-detail .chartwrap,body.focus-detail .evidence,body.focus-detail .sensitivity,body.focus-detail .liveref,body.focus-detail .yardstick{display:none}
 /* In the detail view the cover (method + KPI cards) is out of frame anyway:
-   hide it so the detail itself — figure, peers, size curve, verdict — fits
-   one 1440px screenshot. The masthead stamp and integrity strip stay. */
-body.focus-detail .method,body.focus-detail .kpis{display:none}
+   hide it so the detail itself — figure, peers, size curve, verdict, plan —
+   fits one 1440px screenshot. The masthead stamp stays; the integrity
+   strip (ledger + giants) is on the board view's own screenshot. */
+body.focus-detail .method,body.focus-detail .kpis,body.focus-detail #integrity{display:none}
+body.focus-detail .dtable td{padding:3px 6px}
+body.focus-detail .dnote{margin:6px 0 8px}
 .szsvg{width:100%;height:auto;display:block;margin-top:6px}
 .szgrid{stroke:#223026;stroke-width:1}
 .sztick{fill:#7d8f7d;font-size:10px;text-anchor:middle}
@@ -137,6 +140,13 @@ body.focus-detail .method,body.focus-detail .kpis{display:none}
 .szarrow{stroke:#3ddc84;stroke-width:1.6}
 .szlab{fill:#e8f0e8;font-size:11px}
 .szlab2{fill:#9fb89f;font-size:11px}
+.plantable{font-size:12.5px}
+.plantable td{vertical-align:top;padding:4px 6px}
+.plantable th{padding:4px 6px}
+.plantable td:first-child{color:var(--faint)}
+.plantable td:nth-child(2){white-space:nowrap}
+.plantable td:nth-child(5){white-space:nowrap}
+.plantot td{border-top:1px solid var(--line);color:var(--ink)}
 body.focus-filter .hero,body.focus-filter .chartwrap,body.focus-filter .evidence,body.focus-filter .sensitivity,body.focus-filter .liveref,body.focus-filter .yardstick{display:none}
 body.focus-evidence .method,body.focus-evidence .kpis,body.focus-evidence .hero,body.focus-evidence .controls,body.focus-evidence .boardwrap,body.focus-evidence .detail,body.focus-evidence .chartwrap,body.focus-evidence .sensitivity,body.focus-evidence .liveref,body.focus-evidence .yardstick{display:none}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:repeat(2,1fr)}.dgrid,.evgrid{grid-template-columns:1fr}body{padding:0 14px 32px}.boardwrap{overflow-x:auto}}

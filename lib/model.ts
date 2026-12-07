@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-17.0',
+  version: 'radar-18.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1032,10 +1032,20 @@ export function planBudget(p: SnapshotProtocol): PlanBudget {
   };
 }
 
+/**
+ * The season's priced fees, split: the setup fee plus one session's gas.
+ * farmVerdict's fees are setupFee + 12 × perSession; the plan's cost
+ * column uses the same two numbers, so the two can never drift apart.
+ */
+export function seasonFeeParts(p: SnapshotProtocol): { setupFee: number; perSession: number; chain: string } {
+  const chain = sessionChainFor(p);
+  const perSession = sessionCostUsd(chain);
+  return { setupFee: perSession >= 5 ? 15 : perSession >= 4 ? 12 : 2, perSession, chain };
+}
+
 export function farmVerdict(p: SnapshotProtocol, launchValue: number, odds: number, ticket: number = MODEL.ticket_default): FarmVerdict {
   const budget = planBudget(p);
-  const perSession = sessionCostUsd(sessionChainFor(p));
-  const setupFee = perSession >= 5 ? 15 : perSession >= 4 ? 12 : 2;
+  const { setupFee, perSession } = seasonFeeParts(p);
   const fees = Math.round(setupFee + MODEL.horizon_weeks * perSession);
   const share = Math.min(1, ticket / Math.max(1, p.tvl_usd));
   const expected_drop = Math.round(odds * MODEL.drop_share * launchValue * share);
@@ -1053,20 +1063,6 @@ export function farmVerdict(p: SnapshotProtocol, launchValue: number, odds: numb
   };
 }
 
-/** Gas/fee budget language by the protocol's home turf. */
-function chainCost(chain: string): { setup: string; session: string } {
-  switch (chain) {
-    case 'Ethereum':
-      return { setup: '$60-120 in ETH for gas and a first deposit', session: 'about $5 of gas per session at off-peak times' };
-    case 'Solana':
-      return { setup: '$10-25 in SOL for fees and a first position', session: 'under $1 of fees per session' };
-    case 'Bitcoin':
-      return { setup: '$40-80 in BTC for fees and a first position', session: 'about $4 of fees per session' };
-    default:
-      return { setup: '$15-40 in the chain gas token for fees and a first position', session: 'under $1 of fees per session on its cheapest chain' };
-  }
-}
-
 /** The hands-on verb phrase for a category: what "using" this protocol means. */
 function coreAction(category: string | null): string {
   switch (category) {
@@ -1076,7 +1072,7 @@ function coreAction(category: string | null): string {
     case 'CDP':
       return 'open a small collateralised debt position, mint the stablecoin and keep the collateral ratio comfortably high';
     case 'Dexs':
-      return 'swap through the main pools and add a small, balanced liquidity position in the highest-volume pair';
+      return 'swap the main pools and add a small, balanced liquidity position in the top pair';
     case 'Derivatives':
       return 'open and close small perpetual positions with tight size limits, and try both the web app and any API route';
     case 'Yield':
@@ -1104,47 +1100,69 @@ function slugHash(slug: string): number {
 }
 
 /**
- * Six concrete farm steps for one protocol. Each step names the action,
- * a budget and a time commitment. The wording is specialised with the
- * protocol's own name, chains, size, momentum and age, and the sentence
- * frames rotate on a slug hash, so no two rows on the board read alike —
- * a plan that could be pasted onto any protocol is worth nothing. The
- * fourth step is the one most plans skip: a total budget cap, the risks
- * that can zero the position, and the date on which to walk away.
+ * One farm step: when it happens, what it costs in the verdict's season
+ * fees, how many hands-on minutes it takes, and the action itself. The
+ * eight steps are a partition of the plan budget: their costs sum to the
+ * verdict's fees and their minutes sum to the verdict's hours, so a
+ * reader who adds up the plan gets exactly the numbers the verdict
+ * used. Costs are the season fees the verdict prices (setup + 12
+ * sessions on the cheapest route); the ticket itself is capital, not a
+ * cost, and small cross-chain gas on other chains is outside that
+ * total. The wording is specialised with the protocol's own name,
+ * chains, size, momentum and age, and the sentence frames rotate on a
+ * slug hash, so no two rows on the board read alike — a plan that
+ * could be pasted onto any protocol is worth nothing.
  */
-export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdict, odds: number): string[] {
+export interface FarmStep {
+  /** When: 'Day 1', 'Week 1', 'Weeks 2–12', 'Monthly ×3'. */
+  day: string;
+  /** Cost counted in the verdict's season fees, USD. */
+  cost_usd: number;
+  /** Hands-on minutes. */
+  minutes: number;
+  /** The action, concrete and specific to this protocol. */
+  text: string;
+}
+
+export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdict, odds: number): FarmStep[] {
   const mainChain = p.chains[0] ?? 'Ethereum';
   const chainList = p.chains.length > 1 ? `${mainChain} first, then ${p.chains.slice(1, 3).join(' and ')}` : mainChain;
-  const cost = chainCost(mainChain);
   const plan = planBudget(p);
-  const sessionChain = sessionChainFor(p);
-  const sessionText = chainCost(sessionChain).session;
+  const { setupFee, perSession, chain: sessionChain } = seasonFeeParts(p);
   const route =
     sessionChain === mainChain
-      ? ` Weekly sessions run on ${mainChain}, and the verdict's fees are priced on that route.`
-      : ` Weekly sessions run on ${sessionChain} — the cheapest route ${p.name} supports — and the verdict's fees are priced on that route, not on ${mainChain}.`;
-  const tier = p.tvl_usd >= 100_000_000 ? 'large-cap' : p.tvl_usd >= 25_000_000 ? 'mid-cap' : 'early';
+      ? ''
+      : ` Sessions run on ${sessionChain}, the cheapest route, not on ${mainChain}.`;
   const size = '$5,000';
   const age = p.listed_at === null ? null : Math.max(0, daysBetween(p.listed_at, asOf));
   const action = coreAction(p.category);
   const pick = slugHash(p.slug);
+  // The first session's 45 minutes split into funding it (15) and doing it (30).
+  const fundMin = Math.round(plan.first_min / 3);
 
+  // Short session-cost phrase for the weekly steps (the plan table's
+  // action column is narrow; the full wording lives in the verdict table).
+  const sessionShort = perSession >= 5 ? 'about $5 of gas' : perSession >= 4 ? 'about $4 of fees' : 'under $1';
   const setup =
     pick % 2 === 0
-      ? `Set up a dedicated farming wallet on ${mainChain} and fund it with ${cost.setup}; keep this wallet only for ${p.name} so its history stays clean. Setup takes about ${plan.setup_min} minutes, once.`
-      : `Create a fresh wallet for ${p.name} on ${mainChain} — never your main wallet — and load it with ${cost.setup}. A clean, single-purpose history is what eligibility screens look for. One-off, about ${plan.setup_min} minutes.`;
+      ? `Set up a dedicated farming wallet on ${mainChain} and fund it for gas and a first position; keep it only for ${p.name}.`
+      : `Create a fresh wallet for ${p.name} on ${mainChain} — never your main wallet — and fund it for gas and a first position.`;
 
-  const core = `Use ${p.name} for real on ${chainList}: ${action}. For a ${tier} protocol like this, the board's standard ${size} ticket is the position the verdict on this row is priced on. First session about ${plan.first_min} minutes.${route}`;
+  const fund = `Move the ${size} ticket into ${p.name} and confirm the deposit lands. The ticket is capital, not a fee.`;
+
+  const core = `Use ${p.name} for real on ${chainList}: ${action}.`;
+
+  const firstWeek = `Repeat the core action once this week on ${sessionChain}; confirm the session costs ~$${perSession} gas.${route} First of 12 sessions.`;
 
   const change = p.change_7d ?? 0;
   const cadence =
     change >= 10
-      ? `${p.name}'s TVL grew ${change.toFixed(1)}% this week, so interest is rising: start the weekly routine now, before any points season gets crowded. Repeat the core action weekly for ${MODEL.horizon_weeks} weeks at ${sessionText} and about ${plan.weekly_min} minutes a week.`
+      ? `${p.name}'s TVL grew ${change.toFixed(1)}% this week — start now, before the season crowds. Repeat the core action 11 more weeks.`
       : change <= -10
-        ? `${p.name}'s TVL fell ${Math.abs(change).toFixed(1)}% this week, which usually means fewer farmers competing: accumulate activity quietly on a weekly rhythm for ${MODEL.horizon_weeks} weeks, at ${sessionText} and about ${plan.weekly_min} minutes a week.`
+        ? `${p.name}'s TVL fell ${Math.abs(change).toFixed(1)}% this week — fewer farmers competing. Accumulate quietly for 11 more weeks, at ${sessionShort} a session.`
         : age !== null && age >= 900
-          ? `${p.name} has been listed for ${age} days without a token, so there is no crowd to beat: a light weekly rhythm for ${MODEL.horizon_weeks} weeks is enough — the core action at ${sessionText} and about ${plan.weekly_min} minutes a week keeps the wallet's history unbroken.`
-          : `Repeat the core action on a weekly rhythm for ${MODEL.horizon_weeks} straight weeks, varying amounts and times of day; budget ${sessionText} and roughly ${plan.weekly_min} minutes per week. Consistency is what points and snapshot systems usually reward.`;
+          ? `${p.name} has been listed for ${age} days with no token — no crowd to beat. A light weekly rhythm for 11 more weeks keeps the history unbroken.`
+          : `Repeat the core action weekly for 11 more weeks, varying amounts and times. Consistency is what points systems reward.`;
 
   const horizon =
     age === null
@@ -1152,30 +1170,40 @@ export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdic
       : age >= 540
         ? 'one more quarter — it has already outlasted the usual launch window'
         : 'the next 3 months';
-  const verdictLine =
-    `Verdict: a ${size} ticket over ${MODEL.horizon_weeks} weeks expects a $${verdict.expected_drop_usd} drop if a token comes (${Math.round(odds * 100)}% odds), against about $${verdict.fees_usd} of fees — net $${verdict.net_usd}, about $${Math.round(verdict.per_hour_usd)} an hour for ${verdict.hours} hours of work. The same ${size} in T-bills pays $${verdict.tbill_usd}.`;
+  // No verdict recap here — the verdict table directly above the plan
+  // already states the drop, fees, net and $/hour. This step is the
+  // budget cap and the exit rules.
   const budget =
     pick % 3 === 0
-      ? `${verdictLine} Cap the campaign there — the ticket plus session costs is the budget, not a floor. Main risks: a contract exploit and a launch that never comes. Review approvals monthly; no token or points signal within ${horizon} means cut back to a monthly check-in.`
+      ? `Cap spend at ticket + fees. Main risks: exploit, no launch. No signal in ${horizon}: monthly check-in only.`
       : pick % 3 === 1
-        ? `${verdictLine} Write the exit rules down now; total spend stays inside the ticket plus one season of sessions. Never double a falling position, never enter a seed phrase to "check eligibility", and treat any claim page not linked from ${p.name}'s own channels as a scam. Re-decide after ${horizon}: no signal, no more weekly time.`
-        : `${verdictLine} Risk-manage it like a position: the ticket is the maximum exposure and the campaign gets ${horizon} to show a signal. Keep other funds out of ${p.name}'s contracts, revoke stale approvals monthly, and if the signal never comes, withdraw and redeploy rather than farming out of habit.`;
+        ? `Exit rules: never double a falling position, never type a seed phrase to "check eligibility". No signal in ${horizon}: stop.`
+        : `The ticket is the maximum exposure. No signal in ${horizon}: withdraw and redeploy, don't farm out of habit.`;
 
   const community =
     p.chains.length >= 4
-      ? `Spread light activity across ${p.name}'s other chains (${p.chains.slice(1, 4).join(', ')}) once a month — multi-chain users are often weighted separately — and follow its governance forum and official announcements. About ${plan.community_min + plan.cross_min} minutes a month; gas is the only cost.`
+      ? `Spread light activity across the other chains (${p.chains.slice(1, 4).join(', ')}) monthly — multi-chain users are often weighted separately.`
       : pick % 3 === 0
-        ? `Follow ${p.name}'s official channels, join its community calls or AMAs when they happen, and complete every official quest or points programme it runs. Allow ${plan.community_min} minutes a month; cost is time only.`
-        : `Join ${p.name}'s official community channels and governance forum, vote on any live proposal if voting exists, and complete every official quest or points programme it runs. Allow ${plan.community_min} minutes a month; cost is time only.`;
+        ? `Follow the official channels, join community calls or AMAs, and complete every official quest or points programme.`
+        : `Join the official community and forum, vote on live proposals, and complete every official quest or points programme.`;
 
   const watch =
     age === null
-      ? `Track ${p.name}'s official announcements monthly for a token or points launch; when terms are published, re-check eligibility from the farming wallet before claiming anything. Review takes ${plan.review_min} minutes a month.`
+      ? `Track announcements monthly for a token or points launch; re-check eligibility from the farming wallet before claiming.`
       : age >= 540
-        ? `${p.name} has been tracked for ${age} days with no token — long past the usual launch window, so a launch, if it comes, will reward old wallets: keep the routine alive, re-check announcements monthly, and claim only via the official site linked from its own channels. ${plan.review_min} minutes a month.`
-        : `After ${age} days tracked without a token, ${p.name} is a credible launch candidate: re-check its announcements monthly, and if a launch is announced, claim only through the official site linked from its own channels and verify the contract address twice. Review takes ${plan.review_min} minutes a month.`;
+        ? `Tracked ${age} days, no token — a launch rewards old wallets. Re-check monthly; claim only via the official site.`
+        : `After ${age} days, a credible candidate. Re-check monthly; on a launch, claim only via the official site, contract verified twice.`;
 
-  return [setup, core, cadence, budget, community, watch];
+  return [
+    { day: 'Day 1', cost_usd: setupFee, minutes: plan.setup_min, text: setup },
+    { day: 'Day 1', cost_usd: 0, minutes: fundMin, text: fund },
+    { day: 'Day 1', cost_usd: 0, minutes: plan.first_min - fundMin, text: core },
+    { day: 'Week 1', cost_usd: perSession, minutes: plan.weekly_min, text: firstWeek },
+    { day: 'Weeks 2–12', cost_usd: perSession * 11, minutes: plan.weekly_min * 11, text: cadence },
+    { day: 'Day 1', cost_usd: 0, minutes: 0, text: budget },
+    { day: 'Monthly ×3', cost_usd: 0, minutes: (plan.community_min + plan.cross_min) * plan.months, text: community },
+    { day: 'Monthly ×3', cost_usd: 0, minutes: plan.review_min * plan.months, text: watch },
+  ];
 }
 
 export interface BoardRow {
@@ -1246,6 +1274,10 @@ export interface RadarData {
     net: number; ph: number; vd: number; fees: number; hr: number; drop: number;
     mf: number; ob: string; mb: string; cn: number; sl: number; fm: number;
     blo: number; bhi: number; steps: string[];
+    /** Structured plan: when / cost / minutes per step; costs sum to fees, minutes to hours. */
+    sp: Array<{ d: string; c: number; m: number }>;
+    /** Session chain the plan's fees are priced on, and one session's gas there. */
+    sc: string; pc: number;
     /** Five nearest priced peers, each priced by a model fitted without it. */
     lp: LooPeer[];
   }>;
@@ -1302,7 +1334,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const implied_low = Math.max(1, Math.round(launch_low * odds));
     const implied_high = Math.max(implied, Math.round(launch_high * odds));
     const verdict = farmVerdict(p, launch, odds);
-    return { p, launch, implied, implied_low, implied_high, parts, odds, basis, verdict };
+    const steps = farmSteps(p, snapshot.as_of, verdict, odds);
+    return { p, launch, implied, implied_low, implied_high, parts, odds, basis, verdict, steps };
   });
   // Rank by implied value; slug breaks ties so the order is stable across runs.
   priced.sort((a, b) => b.implied - a.implied || b.p.tvl_usd - a.p.tvl_usd || (a.p.slug < b.p.slug ? -1 : 1));
@@ -1327,7 +1360,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     implied_high_usd: entry.implied_high,
     model: entry.parts,
     verdict: entry.verdict,
-    farm_steps: farmSteps(entry.p, snapshot.as_of, entry.verdict, entry.odds),
+    farm_steps: entry.steps.map((s) => s.text),
   }));
 
   const live: LiveRow[] = snapshot.protocols
@@ -1361,6 +1394,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     .digest('hex')
     .slice(0, 10);
   const verdictCode = (v: FarmVerdict['verdict']): number => (v === 'FARM' ? 2 : v === 'MARGINAL' ? 1 : 0);
+  const stepsBySlug = new Map(priced.map((e) => [e.p.slug, e.steps]));
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -1430,6 +1464,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       blo: r.model.band_lo_multiple,
       bhi: r.model.band_hi_multiple,
       steps: r.farm_steps,
+      sp: stepsBySlug.get(r.slug)!.map((s) => ({ d: s.day, c: s.cost_usd, m: s.minutes })),
+      sc: seasonFeeParts(bySlug.get(r.slug)!).chain,
+      pc: seasonFeeParts(bySlug.get(r.slug)!).perSession,
       lp: nearestLooPeers(bySlug.get(r.slug)!, snapshot, loo),
     })),
     live,
