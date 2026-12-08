@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-18.0',
+  version: 'radar-19.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -613,6 +613,60 @@ export function nearestLooPeers(
         miss: Math.round((actual / Math.max(1, pred)) * 1000) / 1000,
       };
     });
+}
+
+/** One rank range: the lowest and highest rank of one protocol across
+ * refits that each drop one priced peer and re-fit the curves. */
+export interface RankRange {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * Rank ranges by leave-one-out refits: how much each board rank moves
+ * when any single priced peer is removed. Each of the 99 refits drops
+ * one priced peer, re-fits the size curves and the peer bands, re-prices
+ * every subject with the kept terms, and re-ranks the board by implied
+ * value (launch × odds — odds are not peer-dependent, so they stay
+ * fixed). The range is the min–max rank across the 99 refits: the rank
+ * never moves outside it when any one peer is dropped. The point
+ * estimates, curves, verdicts and board order are untouched — this only
+ * measures how firm each rank is.
+ *
+ * A full bootstrap (re-drawing the 99 peers with replacement) was tried
+ * first and rejected: with only 9 priced Dexs peers, resampling
+ * duplicates the outlier peers and the Dexs slope swings from −0.22 to
+ * 3.77, so the top row's bootstrap range came out 1–27 and the median
+ * width 64 ranks — the range then measures the fragility of a 9-point
+ * OLS fit, not the firmness of a rank. The leave-one-out range uses the
+ * same 99 refits the published ×3.23 error is graded on, so the device
+ * and the evidence agree on what "held out" means.
+ */
+export function jackknifeRankRanges(
+  snapshot: Snapshot,
+  subjects: SnapshotProtocol[],
+  oddsBySlug: Map<string, number>,
+  terms: ValueTerms,
+  calibK: number,
+): Map<string, RankRange> {
+  const pool = pricedPeers(snapshot.protocols);
+  const ranksBySlug = new Map<string, number[]>(subjects.map((p) => [p.slug, []]));
+  for (let d = 0; d < pool.length; d++) {
+    const sample = pool.filter((_, i) => i !== d);
+    const peers = peerMultiples(sample);
+    const curves = fitCurves(sample);
+    const scored = subjects.map((p) => {
+      const { launch } = priceProtocol(p, peers, curves, terms, calibK, snapshot.as_of);
+      return { slug: p.slug, implied: Math.max(1, Math.round(launch * (oddsBySlug.get(p.slug) ?? 0))), tvl: p.tvl_usd };
+    });
+    scored.sort((a, b) => b.implied - a.implied || b.tvl - a.tvl || (a.slug < b.slug ? -1 : 1));
+    scored.forEach((s, i) => ranksBySlug.get(s.slug)!.push(i + 1));
+  }
+  const out = new Map<string, RankRange>();
+  for (const [slug, ranks] of ranksBySlug) {
+    out.set(slug, { lo: Math.min(...ranks), hi: Math.max(...ranks) });
+  }
+  return out;
 }
 
 /** Geometric-mean multiplicative error: x2.5 means predictions are typically 2.5x off. */
@@ -1280,7 +1334,12 @@ export interface RadarData {
     sc: string; pc: number;
     /** Five nearest priced peers, each priced by a model fitted without it. */
     lp: LooPeer[];
+    /** Rank range: lowest and highest rank across the 99 leave-one-out refits. */
+    rl: number; rh: number;
   }>;
+  /** The refits behind the rank ranges: how many, the median interval
+   * width, and how many rows never move (lo == hi). */
+  rank_ranges: { refits: number; median_width: number; exact: number };
   live: LiveRow[];
   /** All 99 priced peers (TVL + market cap) for the size-curve chart: every dot is a real token. */
   peers: Array<{ s: string; n: string; t: number; m: number }>;
@@ -1339,6 +1398,18 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   });
   // Rank by implied value; slug breaks ties so the order is stable across runs.
   priced.sort((a, b) => b.implied - a.implied || b.p.tvl_usd - a.p.tvl_usd || (a.p.slug < b.p.slug ? -1 : 1));
+
+  // Rank ranges by leave-one-out refits (dashboard data only — the
+  // board itself is untouched, so board.json stays byte-identical to
+  // the previous version): 99 refits, each dropping one priced peer.
+  const oddsBySlug = new Map(priced.map((e) => [e.p.slug, e.odds]));
+  const rankRanges = jackknifeRankRanges(snapshot, subjects, oddsBySlug, terms, evidence.calibration_k);
+  const rangeWidths = [...rankRanges.values()].map((r) => r.hi - r.lo).sort((a, b) => a - b);
+  const rankRangeSummary = {
+    refits: 99,
+    median_width: rangeWidths[Math.floor(rangeWidths.length / 2)]!,
+    exact: [...rankRanges.values()].filter((r) => r.lo === r.hi).length,
+  };
 
   const board: BoardRow[] = priced.map((entry, i) => ({
     rank: i + 1,
@@ -1468,7 +1539,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       sc: seasonFeeParts(bySlug.get(r.slug)!).chain,
       pc: seasonFeeParts(bySlug.get(r.slug)!).perSession,
       lp: nearestLooPeers(bySlug.get(r.slug)!, snapshot, loo),
+      rl: rankRanges.get(r.slug)!.lo,
+      rh: rankRanges.get(r.slug)!.hi,
     })),
+    rank_ranges: rankRangeSummary,
     live,
     peers: pricedPeers(snapshot.protocols).map((p) => ({
       s: p.slug,

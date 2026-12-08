@@ -99,7 +99,9 @@
     'fitted multiple clamped inside the peer band it would be read against. The odds come from the snapshot\'s own ' +
     'launch record: how often protocols of the same listed age, nudged by their category, already have a token. ' +
     'Every candidate model term had to earn its place on two held-out tests (the evidence section below) or it was ' +
-    'dropped. Each row then gets a <strong>farm verdict</strong>: the expected drop on a $' + A.ticket.toLocaleString('en-US') +
+    'dropped. Under every rank, a <strong>rank range</strong>: the lowest and highest rank across the 99 leave-one-out refits of the priced-peer pool — ' +
+    'dropping any single peer never moves the rank outside it, so a narrow range means the rank is firm and a wide one means the rank, not the protocol, is uncertain. ' +
+    'Each row then gets a <strong>farm verdict</strong>: the expected drop on a $' + A.ticket.toLocaleString('en-US') +
     ' ticket over ' + A.weeks + ' weeks, minus fees, per hour of work. Most big names fail it — a $' +
     A.ticket.toLocaleString('en-US') + ' ticket is a rounding error inside a $2B protocol, and the verdict says so.</p>';
 
@@ -196,7 +198,11 @@
       'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%. ' +
       'Limits, on the record: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
       ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same ' +
-      'odds and sit on the same curve; what separates rows on this board is TVL, 7-day momentum and the peer band, nothing else.</p>';
+      'odds and sit on the same curve; what separates rows on this board is TVL, 7-day momentum and the peer band, nothing else. ' +
+      'Rank ranges: every rank was re-computed across the ' + R.rank_ranges.refits + ' leave-one-out refits — the same refits behind the x' + e.final_loo +
+      ' error — dropping one priced peer at a time, re-fitting the curves and bands, and the full min–max range is printed under every rank. The median range is ' +
+      R.rank_ranges.median_width + ' ranks wide and ' + R.rank_ranges.exact + ' row never moves at all; the ranges measure sensitivity to any single peer, not a full ' +
+      'resample of the pool. A wide range means the rank, not the protocol, is uncertain.</p>';
     drawScatter();
   }
 
@@ -389,7 +395,7 @@
     var body = rows.map(function (r) {
       var v = verdictAt(r, state.ticket);
       return '<tr data-slug="' + esc(r.s) + '">' +
-        '<td class="num rank">' + r.r + '</td>' +
+        '<td class="num rank">' + r.r + '<span class="rrange">' + r.rl + '–' + r.rh + '</span></td>' +
         '<td><span class="pname">' + esc(r.n) + '</span>' + (r.w ? ' <span class="wbadge">watchlist</span>' : '') +
         '<span class="pcat">' + esc(r.c || 'Protocol') + (r.ch.length ? ' · ' + esc(r.ch.slice(0, 2).join(', ')) + (r.ch.length > 2 ? ' +' + (r.ch.length - 2) : '') : '') + '</span></td>' +
         '<td class="num">' + money(r.t) + '</td>' +
@@ -554,6 +560,7 @@
       '<button class="close" id="d-close">Close</button></div>' +
       '<p class="dsub">Rank #' + r.r + ' · ' + esc(r.c || 'Protocol') + ' · chains: ' + esc(r.ch.join(', ') || '—') +
       ' · tracked ' + (r.a == null ? '—' : r.a + ' days') + ' with no token on record</p>' +
+      '<p class="dsub">Rank range ' + r.rl + '–' + r.rh + ' across the ' + R.rank_ranges.refits + ' leave-one-out refits — dropping any single priced peer never moves it outside this range</p>' +
       '<div class="dgrid"><div class="dcol">' +
       '<h3>How the figure is made</h3>' +
       '<table class="dtable">' +

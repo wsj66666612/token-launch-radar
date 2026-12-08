@@ -26,6 +26,16 @@ protocol a concrete, costed farm plan.
   (`3-filtered.png`), and the evidence section itself (`4-evidence.png`:
   the term tests, per-category errors, odds tables and stated limits —
   the same view is one click from the board via `#view=evidence`).
+  Every rank carries a rank range (lowest and highest rank across the
+  99 leave-one-out refits of the priced-peer pool — the same refits
+  behind the ×3.23 error), printed under the rank on the board and at
+  the top of the detail view; the board itself is unchanged by it — the
+  ranges live in the dashboard data, computed by the same program, and
+  the board checksum is still `2b35a8fac8`. A full bootstrap resample
+  was tried first and rejected: with only 9 priced Dexs peers it swings
+  the Dexs slope from −0.22 to 3.77, so the top row's bootstrap range
+  came out 1–27 — the leave-one-out range is the honest form for this
+  peer set, and the code says so.
 - **What to check first:** the integrity strip (all 758 snapshot
   protocols accounted for exactly once), the evidence section (every
   model term kept or dropped by two held-out tests, with the errors

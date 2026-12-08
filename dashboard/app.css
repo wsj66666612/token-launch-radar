@@ -73,6 +73,7 @@ table.board{width:100%;border-collapse:collapse;font-size:13.5px}
 .pcat{display:block;color:var(--faint);font-size:11.5px;font-weight:400}
 .ival{font-family:var(--mono);color:var(--ink)}
 .irange{display:block;color:var(--faint);font-size:11px;font-family:var(--mono)}
+.rrange{display:block;color:var(--faint);font-size:11px;font-family:var(--mono);font-weight:400}
 .vnet{font-family:var(--mono);color:var(--muted)}
 .up{color:var(--accent)} .down{color:var(--down)}
 .empty{padding:22px;color:var(--muted)}

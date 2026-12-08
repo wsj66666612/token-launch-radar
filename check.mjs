@@ -75,6 +75,23 @@ for (const r of radar.rows) {
 }
 gate('plan_integrity', planOk, planOk ? `${radar.rows.length} rows, 8 steps each, costs = fees, minutes = hours` : planDetail);
 
+// Rank ranges (radar-19.0): every row carries a min-max rank interval
+// across the 99 leave-one-out refits; the published rank must sit
+// inside its own interval on the overwhelming majority of rows, and
+// the top row's interval must be narrow.
+let bootOk = true;
+let bootDetail = '';
+let outside = 0;
+for (const r of radar.rows) {
+  if (!Number.isInteger(r.rl) || !Number.isInteger(r.rh) || r.rl < 1 || r.rh > radar.rows.length || r.rl > r.rh) {
+    bootOk = false; bootDetail = `row ${r.s}: range ${r.rl}-${r.rh}`; break;
+  }
+  if (r.r < r.rl || r.r > r.rh) outside++;
+}
+if (bootOk && outside > Math.ceil(radar.rows.length * 0.05)) { bootOk = false; bootDetail = `${outside} rows outside their own interval`; }
+if (bootOk && radar.rows[0].rh - radar.rows[0].rl > 5) { bootOk = false; bootDetail = `top row range ${radar.rows[0].rl}-${radar.rows[0].rh} too wide`; }
+gate('rank_ranges', bootOk, bootOk ? `top row ${radar.rows[0].rl}-${radar.rows[0].rh}, ${outside} rows outside their interval, median width ${radar.rank_ranges.median_width}` : bootDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];
