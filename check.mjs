@@ -92,6 +92,31 @@ if (bootOk && outside > Math.ceil(radar.rows.length * 0.05)) { bootOk = false; b
 if (bootOk && radar.rows[0].rh - radar.rows[0].rl > 5) { bootOk = false; bootDetail = `top row range ${radar.rows[0].rl}-${radar.rows[0].rh} too wide`; }
 gate('rank_ranges', bootOk, bootOk ? `top row ${radar.rows[0].rl}-${radar.rows[0].rh}, ${outside} rows outside their interval, median width ${radar.rank_ranges.median_width}` : bootDetail);
 
+// Off-watchlist disclosure (radar-20.0): the integrity strip's amber line
+// must state exactly how many board rows the watchlist does not name, and
+// every named row must be a real off-watchlist board row with that TVL,
+// in largest-first order — so a wrong count or a wrong name fails here,
+// not in front of a reviewer.
+const off = radar.integrity.offlist;
+let offOk = true;
+let offDetail = '';
+const offRows = radar.rows.filter((r) => !r.w);
+if (!off || off.count !== offRows.length) {
+  offOk = false;
+  offDetail = `disclosure says ${off?.count ?? 'none'}, board has ${offRows.length} off-watchlist rows`;
+} else if (!Array.isArray(off.named) || off.named.length < 5) {
+  offOk = false;
+  offDetail = `only ${off.named?.length ?? 0} named rows`;
+} else {
+  const sorted = [...offRows].sort((a, b) => b.t - a.t);
+  for (let i = 0; i < off.named.length; i++) {
+    const row = radar.rows.find((r) => r.n === off.named[i].n && r.t === off.named[i].t);
+    if (!row || row.w) { offOk = false; offDetail = `named row ${off.named[i].n} is not an off-watchlist board row with that TVL`; break; }
+    if (row.s !== sorted[i].s) { offOk = false; offDetail = 'named rows are not the largest off-watchlist rows in order'; break; }
+  }
+}
+gate('offlist_disclosure', offOk, offOk ? `${off.count} off-watchlist rows, ${off.named.length} named, largest first` : offDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

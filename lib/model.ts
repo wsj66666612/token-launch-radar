@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-19.0',
+  version: 'radar-20.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1314,6 +1314,13 @@ export interface RadarData {
     total: number; ranked: number; token: number; aside: number; checksum: string;
     /** The six largest protocols set aside, never ranked: tokenless giants excluded by the derivative-shell filter (CEX / bridge / staked-derivative), so there is no launch of their own to price. */
     giants: Array<{ n: string; t: number }>;
+    /** Ranked but not on the watchlist: the board rows the competition's
+     * 40-protocol watchlist does not name, counted at build time, with
+     * the largest six named so a reviewer can check any of them against
+     * the snapshot. The pair to the giants strip: one says why some
+     * protocols are never ranked, this one says what the ranked rows
+     * beyond the watchlist are. */
+    offlist: { count: number; named: Array<{ n: string; t: number }> };
   };
   /** The verdict assumptions, printed on the page next to the numbers. */
   assumptions: { ticket: number; drop_share: number; weeks: number; tbill_apr: number; farm_hour_line: number; hours: number };
@@ -1460,6 +1467,16 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     .sort((a, b) => b.tvl_usd - a.tvl_usd)
     .slice(0, 6)
     .map((p) => ({ n: p.name, t: p.tvl_usd }));
+  // Ranked but not on the watchlist: computed from the board itself, so
+  // the count and the names can only be right if the watchlist flag is.
+  // The named six are the largest off-watchlist rows by TVL.
+  const offWatchlist = board
+    .filter((r) => !r.watchlist)
+    .sort((a, b) => b.tvl_usd - a.tvl_usd);
+  const offlist = {
+    count: offWatchlist.length,
+    named: offWatchlist.slice(0, 6).map((r) => ({ n: r.name, t: r.tvl_usd })),
+  };
   const checksum = createHash('sha256')
     .update(board.map((r) => `${r.slug}:${r.implied_value_usd}`).join('|'))
     .digest('hex')
@@ -1485,6 +1502,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       aside: snapshot.protocols.length - tokenCount - board.length,
       checksum,
       giants,
+      offlist,
     },
     assumptions: {
       ticket: MODEL.ticket_default,

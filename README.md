@@ -135,7 +135,12 @@ The program reads the competition's sealed DefiLlama snapshot
    names the six largest protocols never ranked — computed from the
    snapshot, not copied from another board — tokenless giants set
    aside as CEX / bridge / staked-derivative shells, each one's
-   category covered by the filter. No bridge and
+   category covered by the filter. The same strip's amber line states
+   the other side of that ledger: 153 of the 193 ranked rows are not
+   on the competition's 40-protocol watchlist — genuine pre-token
+   protocols above the $50M floor the watchlist simply does not name —
+   with the six largest named, each checked against the snapshot at
+   build time. No bridge and
    no staked derivative of an already-trading token is ranked — the
    filter covers the category spellings the snapshot actually uses
    (Cross Chain Bridge, Restaking, Staking Pool, Stablecoin Wrapper),

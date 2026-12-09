@@ -114,7 +114,10 @@
     ' · board checksum ' + esc(I.checksum) + '</span>' +
     '<span>board totals ' + money(R.board_tvl_usd) + ' TVL → ' + money(R.board_implied_usd) + ' implied</span>' +
     (I.giants && I.giants.length ? '<span>never ranked — set aside as CEX / bridge / staked-derivative shells: ' +
-    I.giants.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '');
+    I.giants.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '') +
+    (I.offlist && I.offlist.named.length ? '<span class="offlist">ranked but not on the watchlist: ' + I.offlist.count +
+    ' protocols above the $50M floor the watchlist does not name — largest: ' +
+    I.offlist.named.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '');
 
   // ---------- KPI cards ----------
   function renderKpis() {
@@ -566,6 +569,7 @@
       '<table class="dtable">' +
       '<tr><td>TVL (snapshot)</td><td class="num">' + moneyFull(r.t) + '</td></tr>' +
       '<tr><td>Value curve</td><td class="num small">' + esc(r.mb) + '</td></tr>' +
+      '<tr><td>Curve value at this TVL</td><td class="num">' + moneyFull(r.lv / r.mf) + '</td></tr>' +
       '<tr><td>Curve slope (ln value on ln TVL)</td><td class="num">' + r.sl.toFixed(2) + '</td></tr>' +
       (r.mf !== 1 ? '<tr><td>Momentum factor (7d ' + pct(r.d) + ')</td><td class="num">' + r.mf.toFixed(3) + '</td></tr>' : '') +
       '<tr><td>Fitted multiple (launch ÷ TVL)</td><td class="num">' + r.fm.toFixed(2) + 'x</td></tr>' +
