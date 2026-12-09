@@ -155,6 +155,14 @@ The program reads the competition's sealed DefiLlama snapshot
    competition's own watchlist vetted them and its coverage is a hard
    gate.
 
+The cover prints the fit itself, generated from the fitted objects at
+build time: the global curve's intercept and slope, every more
+specific curve actually used with its slope, peer count and how many
+rows it prices, the momentum clamp, and the odds model's age-bucket
+rates and factor clamp — so the formula a reviewer reads is the fit
+the board was priced with, and `check.mjs` recomputes the global
+curve from the snapshot to keep it that way.
+
 The ranked board (`board.json`, 193 rows — the genuine pre-token
 universe in the snapshot, the full 40-protocol watchlist included), a
 static offline dashboard (verdict tabs, sortable,

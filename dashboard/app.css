@@ -18,6 +18,8 @@ h1{margin:0;font-size:27px;letter-spacing:.2px}
 .method{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:13px 18px;color:var(--muted);font-size:13.5px;margin-top:10px}
 .method p{margin:0}
 .method strong{color:var(--ink)}
+.formula{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 16px;color:var(--muted);font-size:12.5px;font-family:var(--mono);margin-top:10px}
+.formula strong{color:var(--ink)}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0 12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
 .kpi-v{font-family:var(--mono);font-size:23px;color:var(--ink)}
@@ -128,7 +130,7 @@ body.focus-detail .boardwrap,body.focus-detail .controls,body.focus-detail .hero
    hide it so the detail itself — figure, peers, size curve, verdict, plan —
    fits one 1440px screenshot. The masthead stamp stays; the integrity
    strip (ledger + giants) is on the board view's own screenshot. */
-body.focus-detail .method,body.focus-detail .kpis,body.focus-detail #integrity{display:none}
+body.focus-detail .method,body.focus-detail .formula,body.focus-detail .kpis,body.focus-detail #integrity{display:none}
 body.focus-detail .dtable td{padding:3px 6px}
 body.focus-detail .dnote{margin:6px 0 8px}
 .szsvg{width:100%;height:auto;display:block;margin-top:6px}
@@ -151,5 +153,5 @@ body.focus-detail .dnote{margin:6px 0 8px}
 .plantable td:nth-child(5){white-space:nowrap}
 .plantot td{border-top:1px solid var(--line);color:var(--ink)}
 body.focus-filter .hero,body.focus-filter .chartwrap,body.focus-filter .evidence,body.focus-filter .sensitivity,body.focus-filter .liveref,body.focus-filter .yardstick{display:none}
-body.focus-evidence .method,body.focus-evidence .kpis,body.focus-evidence .hero,body.focus-evidence .controls,body.focus-evidence .boardwrap,body.focus-evidence .detail,body.focus-evidence .chartwrap,body.focus-evidence .sensitivity,body.focus-evidence .liveref,body.focus-evidence .yardstick{display:none}
+body.focus-evidence .method,body.focus-evidence .formula,body.focus-evidence .kpis,body.focus-evidence .hero,body.focus-evidence .controls,body.focus-evidence .boardwrap,body.focus-evidence .detail,body.focus-evidence .chartwrap,body.focus-evidence .sensitivity,body.focus-evidence .liveref,body.focus-evidence .yardstick{display:none}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:repeat(2,1fr)}.dgrid,.evgrid{grid-template-columns:1fr}body{padding:0 14px 32px}.boardwrap{overflow-x:auto}}

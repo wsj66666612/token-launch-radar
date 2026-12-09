@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-21.0',
+  version: 'radar-22.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1353,6 +1353,18 @@ export interface RadarData {
   /** The refits behind the rank ranges: how many, the median interval
    * width, and how many rows never move (lo == hi). */
   rank_ranges: { refits: number; median_width: number; exact: number };
+  /** The fit itself, printed on the cover: the global curve's intercept
+   * and slope, every more specific curve actually used (slope, peer
+   * count, rows priced), and the odds model's age-bucket rates and
+   * clamps. Generated from the fitted objects at build time — the
+   * cover can only quote the fit the board was actually priced with. */
+  formula: {
+    global: { a: number; b: number; n: number; rows: number };
+    curves: Array<{ name: string; b: number; n: number; rows: number }>;
+    buckets: Array<{ label: string; rate: number }>;
+    factor_lo: number; factor_hi: number; odds_lo: number; odds_hi: number;
+    momentum_floor_pct: number; momentum_cap_pct: number;
+  };
   live: LiveRow[];
   /** All 99 priced peers (TVL + market cap) for the size-curve chart: every dot is a real token. */
   peers: Array<{ s: string; n: string; t: number; m: number }>;
@@ -1422,6 +1434,47 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     refits: 99,
     median_width: rangeWidths[Math.floor(rangeWidths.length / 2)]!,
     exact: [...rankRanges.values()].filter((r) => r.lo === r.hi).length,
+  };
+
+  // The cover formula: which curve priced how many rows, from the
+  // priced entries' own basis strings, and the global curve's fitted
+  // coefficients. A curve the board never used is not quoted; a curve
+  // it did use cannot be misquoted, because the numbers come from the
+  // same parts the detail view prints per row.
+  const curveUse = new Map<string, { basis: string; b: number; n: number; rows: number }>();
+  for (const e of priced) {
+    const cur = curveUse.get(e.parts.basis) ?? { basis: e.parts.basis, b: e.parts.slope, n: e.parts.curve_n, rows: 0 };
+    cur.rows++;
+    curveUse.set(e.parts.basis, cur);
+  }
+  const globalBasis = `fitted on all ${curves.global.n} priced peers`;
+  const curveName = (basis: string): string => {
+    const fam = /^fitted on \d+ priced peers of the (.+) family$/.exec(basis);
+    if (fam) return `${fam[1]} family`;
+    const cat = /^fitted on \d+ priced (.+) peers$/.exec(basis);
+    return cat ? cat[1]! : basis;
+  };
+  const formula = {
+    global: {
+      a: Math.round(curves.global.a * 1000) / 1000,
+      b: Math.round(curves.global.b * 1000) / 1000,
+      n: curves.global.n,
+      rows: curveUse.get(globalBasis)?.rows ?? 0,
+    },
+    curves: [...curveUse.values()]
+      .filter((c) => c.basis !== globalBasis)
+      .sort((x, y) => y.rows - x.rows || (x.basis < y.basis ? -1 : 1))
+      .map((c) => ({ name: curveName(c.basis), b: c.b, n: c.n, rows: c.rows })),
+    buckets: oddsModel.buckets.map((bk, i) => ({
+      label: AGE_BUCKETS[i]!.label,
+      rate: Math.round(bk.rate * 1000) / 1000,
+    })),
+    factor_lo: 0.75,
+    factor_hi: 1.33,
+    odds_lo: 0.04,
+    odds_hi: 0.95,
+    momentum_floor_pct: MODEL.momentum_floor_pct,
+    momentum_cap_pct: MODEL.momentum_cap_pct,
   };
 
   const board: BoardRow[] = priced.map((entry, i) => ({
@@ -1580,6 +1633,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       rh: rankRanges.get(r.slug)!.hi,
     })),
     rank_ranges: rankRangeSummary,
+    formula,
     live,
     peers: pricedPeers(snapshot.protocols).map((p) => ({
       s: p.slug,

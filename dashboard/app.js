@@ -105,6 +105,24 @@
     ' ticket over ' + A.weeks + ' weeks, minus fees, per hour of work. Most big names fail it — a $' +
     A.ticket.toLocaleString('en-US') + ' ticket is a rounding error inside a $2B protocol, and the verdict says so.</p>';
 
+  var F = R.formula;
+  if (F) {
+    $('formula').innerHTML =
+      '<strong>The fit, in the open.</strong> implied value = launch value × launch odds. ' +
+      'Global curve ln(value) = ' + F.global.a.toFixed(3) + ' + ' + F.global.b.toFixed(3) + ' × ln(TVL), fitted on ' +
+      F.global.n + ' priced peers, prices ' + F.global.rows + ' rows' +
+      F.curves.map(function (c) {
+        return '; ' + esc(c.name) + ' curve slope ' + c.b.toFixed(3) + ' (' + c.n + ' peers) prices ' + c.rows + ' rows';
+      }).join('') +
+      '. Launch = curve value × momentum (7-day change clamped ' + F.momentum_floor_pct + '%…+' + F.momentum_cap_pct +
+      '%, saturating), then clamped into the row\'s own peer band. ' +
+      'Odds = listed-age rate (' + F.buckets.map(function (bk) {
+        return esc(bk.label) + ' ' + Math.round(bk.rate * 1000) / 10 + '%';
+      }).join(' · ') + ') × category factor (×' + F.factor_lo.toFixed(2) + '–×' + F.factor_hi.toFixed(2) +
+      '), clamped ' + Math.round(F.odds_lo * 100) + '%–' + Math.round(F.odds_hi * 100) + '%. ' +
+      'Kept terms: curves + momentum — every other candidate failed the held-out tests (evidence below).';
+  }
+
   var I = R.integrity;
   $('integrity').innerHTML =
     '<span><strong>' + I.total + ' protocols, each accounted for exactly once:</strong> ' + I.ranked +

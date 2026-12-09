@@ -143,6 +143,67 @@ if (!nf || nf.behind !== behind || nf.even !== even) {
 }
 gate('never_farm', nfOk, nfOk ? `6 worst rows named, ${behind} behind, ${even} exactly even` : nfDetail);
 
+// Cover formula (radar-22.0): the formula line on the cover must quote
+// the fit the board was actually priced with. Recompute the global OLS
+// from the snapshot's priced peers and compare intercept/slope to the
+// printed values; rebuild the per-curve usage (slope, peer count, rows)
+// from the board rows' own basis strings and compare with the printed
+// curves; the printed row counts must add up to the board size; and the
+// formula data must not name a dropped term.
+const F = radar.formula;
+let fOk = true;
+let fDetail = '';
+if (!F || !F.global || !Array.isArray(F.curves)) {
+  fOk = false;
+  fDetail = 'formula data missing';
+} else {
+  const pool = snapshot.protocols.filter((p) => !(p.gecko_id === null && p.symbol === null) && p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd >= 10_000_000 && p.mcap_usd / p.tvl_usd <= 30);
+  const xs = pool.map((p) => Math.log(p.tvl_usd));
+  const ys = pool.map((p) => Math.log(p.mcap_usd));
+  const mx = xs.reduce((s, v) => s + v, 0) / xs.length;
+  const my = ys.reduce((s, v) => s + v, 0) / ys.length;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+  const gb = num / den;
+  const ga = my - gb * mx;
+  if (Math.abs(ga - F.global.a) > 0.0015 || Math.abs(gb - F.global.b) > 0.0015 || F.global.n !== pool.length) {
+    fOk = false;
+    fDetail = `global curve printed a=${F.global.a} b=${F.global.b} n=${F.global.n}, recomputed a=${ga.toFixed(3)} b=${gb.toFixed(3)} n=${pool.length}`;
+  } else {
+    const use = new Map();
+    for (const r of radar.rows) {
+      const cur = use.get(r.mb) ?? { b: r.sl, n: r.cn, rows: 0 };
+      cur.rows++;
+      use.set(r.mb, cur);
+    }
+    const globalBasis = `fitted on all ${pool.length} priced peers`;
+    const nameOf = (basis) => {
+      const fam = /^fitted on \d+ priced peers of the (.+) family$/.exec(basis);
+      if (fam) return `${fam[1]} family`;
+      const cat = /^fitted on \d+ priced (.+) peers$/.exec(basis);
+      return cat ? cat[1] : basis;
+    };
+    let rowSum = F.global.rows;
+    if (F.global.rows !== (use.get(globalBasis)?.rows ?? -1)) { fOk = false; fDetail = `global rows printed ${F.global.rows}, board uses ${use.get(globalBasis)?.rows}`; }
+    if (fOk) {
+      const expected = [...use.entries()].filter(([basis]) => basis !== globalBasis)
+        .map(([basis, c]) => ({ name: nameOf(basis), b: c.b, n: c.n, rows: c.rows }));
+      if (expected.length !== F.curves.length) { fOk = false; fDetail = `${F.curves.length} curves printed, board uses ${expected.length}`; }
+      else {
+        for (const e of expected) {
+          const got = F.curves.find((c) => c.name === e.name);
+          if (!got || got.b !== e.b || got.n !== e.n || got.rows !== e.rows) { fOk = false; fDetail = `curve ${e.name}: printed ${JSON.stringify(got)}, board uses ${JSON.stringify(e)}`; break; }
+          rowSum += e.rows;
+        }
+        if (fOk && rowSum !== radar.rows.length) { fOk = false; fDetail = `curve rows add to ${rowSum}, board has ${radar.rows.length}`; }
+      }
+    }
+    if (fOk && /tenure|breadth|ethereum/i.test(JSON.stringify(F))) { fOk = false; fDetail = 'formula names a dropped term'; }
+  }
+}
+gate('cover_formula', fOk, fOk ? `global a=${F.global.a} b=${F.global.b} on ${F.global.n} peers, ${F.curves.length + 1} curves price all ${radar.rows.length} rows` : fDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];
