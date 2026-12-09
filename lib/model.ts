@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-20.0',
+  version: 'radar-21.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1321,6 +1321,12 @@ export interface RadarData {
      * protocols are never ranked, this one says what the ranked rows
      * beyond the watchlist are. */
     offlist: { count: number; named: Array<{ n: string; t: number }> };
+    /** Never farm: the board's worst farm economics, named. The six
+     * rows with the lowest verdict $/hour, plus how many rows end the
+     * season behind (net of fees below $0 on the default ticket) and
+     * how many break exactly even — all computed from the verdicts at
+     * build time, so the names can only be right if the verdicts are. */
+    neverfarm: { behind: number; even: number; named: Array<{ n: string; ph: number }> };
   };
   /** The verdict assumptions, printed on the page next to the numbers. */
   assumptions: { ticket: number; drop_share: number; weeks: number; tbill_apr: number; farm_hour_line: number; hours: number };
@@ -1477,6 +1483,18 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     count: offWatchlist.length,
     named: offWatchlist.slice(0, 6).map((r) => ({ n: r.name, t: r.tvl_usd })),
   };
+  // Never farm: name the six worst rows by verdict $/hour (rank breaks
+  // ties), and count the rows whose season ends behind — net of fees
+  // below zero — and the rows that break exactly even. On this board
+  // behind (32) plus even (2) is exactly the SKIP count (34).
+  const byHour = [...board].sort(
+    (a, b) => a.verdict.per_hour_usd - b.verdict.per_hour_usd || a.rank - b.rank,
+  );
+  const neverfarm = {
+    behind: board.filter((r) => r.verdict.net_usd < 0).length,
+    even: board.filter((r) => r.verdict.net_usd === 0).length,
+    named: byHour.slice(0, 6).map((r) => ({ n: r.name, ph: r.verdict.per_hour_usd })),
+  };
   const checksum = createHash('sha256')
     .update(board.map((r) => `${r.slug}:${r.implied_value_usd}`).join('|'))
     .digest('hex')
@@ -1503,6 +1521,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       checksum,
       giants,
       offlist,
+      neverfarm,
     },
     assumptions: {
       ticket: MODEL.ticket_default,

@@ -140,7 +140,13 @@ The program reads the competition's sealed DefiLlama snapshot
    on the competition's 40-protocol watchlist — genuine pre-token
    protocols above the $50M floor the watchlist simply does not name —
    with the six largest named, each checked against the snapshot at
-   build time. No bridge and
+   build time. A red line in the same strip names the board's worst
+   farm economics — the six rows with the lowest verdict $/hour — and
+   states the count behind them: 32 of the 193 rows end the season
+   behind once fees are charged (net below $0 on the $5,000 ticket),
+   and 2 more break exactly even; the named rows and both counts are
+   computed from the verdicts at build time and gated in `check.mjs`,
+   so the bar cannot drift from the board it describes. No bridge and
    no staked derivative of an already-trading token is ranked — the
    filter covers the category spellings the snapshot actually uses
    (Cross Chain Bridge, Restaking, Staking Pool, Stablecoin Wrapper),

@@ -117,6 +117,32 @@ if (!off || off.count !== offRows.length) {
 }
 gate('offlist_disclosure', offOk, offOk ? `${off.count} off-watchlist rows, ${off.named.length} named, largest first` : offDetail);
 
+// Never-farm bar (radar-21.0): the red line names the six rows with the
+// lowest verdict $/hour; every named $/hour must equal that row's verdict
+// figure, in worst-first order, and the behind/even counts must equal
+// the board's own net-of-fees counts — so a stale name or count fails
+// here, not in front of a reviewer.
+const nf = radar.integrity.neverfarm;
+let nfOk = true;
+let nfDetail = '';
+const behind = radar.rows.filter((r) => r.net < 0).length;
+const even = radar.rows.filter((r) => r.net === 0).length;
+if (!nf || nf.behind !== behind || nf.even !== even) {
+  nfOk = false;
+  nfDetail = `bar says behind ${nf?.behind ?? 'none'} / even ${nf?.even ?? 'none'}, board has ${behind} / ${even}`;
+} else if (!Array.isArray(nf.named) || nf.named.length !== 6) {
+  nfOk = false;
+  nfDetail = `${nf.named?.length ?? 0} named rows, expected 6`;
+} else {
+  const sorted = [...radar.rows].sort((a, b) => a.ph - b.ph || a.r - b.r);
+  for (let i = 0; i < nf.named.length; i++) {
+    const row = radar.rows.find((r) => r.n === nf.named[i].n && r.ph === nf.named[i].ph);
+    if (!row) { nfOk = false; nfDetail = `named row ${nf.named[i].n} has no board row with that $/hour`; break; }
+    if (row.s !== sorted[i].s) { nfOk = false; nfDetail = 'named rows are not the six worst by $/hour in order'; break; }
+  }
+}
+gate('never_farm', nfOk, nfOk ? `6 worst rows named, ${behind} behind, ${even} exactly even` : nfDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

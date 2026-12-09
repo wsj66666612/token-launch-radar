@@ -117,7 +117,11 @@
     I.giants.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '') +
     (I.offlist && I.offlist.named.length ? '<span class="offlist">ranked but not on the watchlist: ' + I.offlist.count +
     ' protocols above the $50M floor the watchlist does not name — largest: ' +
-    I.offlist.named.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '');
+    I.offlist.named.map(function (g) { return esc(g.n) + ' ' + money(g.t); }).join(' · ') + '</span>' : '') +
+    (I.neverfarm && I.neverfarm.named.length ? '<span class="neverfarm">never farm — the worst economics on the board: ' +
+    I.neverfarm.named.map(function (g) { return esc(g.n) + ' −$' + Math.abs(g.ph).toFixed(2) + '/h'; }).join(' · ') +
+    ' — ' + I.neverfarm.behind + ' of ' + R.board_size + ' rows end the season behind once fees are charged (net below $0 on the $' +
+    A.ticket.toLocaleString('en-US') + ' ticket)' + (I.neverfarm.even ? ', and ' + I.neverfarm.even + ' more break exactly even' : '') + '</span>' : '');
 
   // ---------- KPI cards ----------
   function renderKpis() {
