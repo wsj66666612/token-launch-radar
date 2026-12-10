@@ -163,6 +163,17 @@ rates and factor clamp — so the formula a reviewer reads is the fit
 the board was priced with, and `check.mjs` recomputes the global
 curve from the snapshot to keep it that way.
 
+The Farm view adds a 12-week route: the 11 FARM rows' eight plan
+steps laid out as a calendar — week 1 is setup, funding and first use
+plus the first session, weeks 2–12 are one session per farm per week,
+the monthly community and watch rounds land in weeks 4, 8 and 12 —
+with season totals that add up to the 11 FARM verdicts' fees and hours
+exactly, and a closest-marginals table naming the six MARGINAL rows
+nearest the $15/hour FARM line, each with its SHORT BY gap and the
+drop share that would clear it. Board rows also carry an off-list
+badge when the protocol is not on the watchlist, matching the
+disclosure box's build-time rule.
+
 The ranked board (`board.json`, 193 rows — the genuine pre-token
 universe in the snapshot, the full 40-protocol watchlist included), a
 static offline dashboard (verdict tabs, sortable,

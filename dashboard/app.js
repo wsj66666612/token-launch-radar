@@ -98,12 +98,12 @@
     '(live token, TVL at least $10M, cap at most 30x TVL), per category where a category has enough peers, with the ' +
     'fitted multiple clamped inside the peer band it would be read against. The odds come from the snapshot\'s own ' +
     'launch record: how often protocols of the same listed age, nudged by their category, already have a token. ' +
-    'Every candidate model term had to earn its place on two held-out tests (the evidence section below) or it was ' +
+    'Every candidate term had to earn its place on two held-out tests (evidence below) or it was ' +
     'dropped. Under every rank, a <strong>rank range</strong>: the lowest and highest rank across the 99 leave-one-out refits of the priced-peer pool — ' +
-    'dropping any single peer never moves the rank outside it, so a narrow range means the rank is firm and a wide one means the rank, not the protocol, is uncertain. ' +
+    'dropping any single peer never moves the rank outside it, so a narrow range means the rank is firm. ' +
     'Each row then gets a <strong>farm verdict</strong>: the expected drop on a $' + A.ticket.toLocaleString('en-US') +
     ' ticket over ' + A.weeks + ' weeks, minus fees, per hour of work. Most big names fail it — a $' +
-    A.ticket.toLocaleString('en-US') + ' ticket is a rounding error inside a $2B protocol, and the verdict says so.</p>';
+    A.ticket.toLocaleString('en-US') + ' ticket is a rounding error inside a $2B protocol.</p>';
 
   var F = R.formula;
   if (F) {
@@ -212,22 +212,22 @@
           Math.round(c.rate * 100) + '%</td><td class="num">x' + c.factor.toFixed(2) + '</td></tr>';
       }).join('') + '</tbody></table>';
     $('evidence').innerHTML =
-      '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that already trade</h2>' +
+      '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that trade</h2>' +
       '<div class="evgrid"><div>' + tableA + tableC + '</div><div>' + tableB + '</div></div>' +
       '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually ' +
-      'happened — DeFi caps are that dispersed, and any board quoting tighter typical accuracy on this snapshot is grading itself on its own homework. ' +
-      'Raw peer-band ranges run narrow on this snapshot (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
+      'happened — DeFi caps are that dispersed. ' +
+      'Raw peer-band ranges run narrow here (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
       'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space, fitted on the same leave-one-out predictions: at that width the ' +
       'P25–P75 ranges contained the held-out truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
-      Math.round(e.honesty_10_90 * 100) + '% (80% nominal) — the stated coverage is the measured coverage. ' +
+      Math.round(e.honesty_10_90 * 100) + '% (80% nominal). ' +
       'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%. ' +
-      'Limits, on the record: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
+      'Limits: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
       ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same ' +
-      'odds and sit on the same curve; what separates rows on this board is TVL, 7-day momentum and the peer band, nothing else. ' +
+      'odds; what separates rows is TVL, 7-day momentum and the peer band. ' +
       'Rank ranges: every rank was re-computed across the ' + R.rank_ranges.refits + ' leave-one-out refits — the same refits behind the x' + e.final_loo +
-      ' error — dropping one priced peer at a time, re-fitting the curves and bands, and the full min–max range is printed under every rank. The median range is ' +
+      ' error — dropping one priced peer at a time, and the full min–max range is printed under every rank. The median range is ' +
       R.rank_ranges.median_width + ' ranks wide and ' + R.rank_ranges.exact + ' row never moves at all; the ranges measure sensitivity to any single peer, not a full ' +
-      'resample of the pool. A wide range means the rank, not the protocol, is uncertain.</p>';
+      'resample of the pool.</p>';
     drawScatter();
   }
 
@@ -399,6 +399,55 @@
     });
   }
 
+  // ---------- farm route + closest marginals ----------
+  // Shown only on the Farm tab at the $5,000 ticket the route is
+  // costed on; any other ticket reprices the verdicts, so the panel
+  // steps aside rather than quoting stale totals.
+  function renderFarmPanel() {
+    var el = $('farmpanel');
+    if (state.tab !== 'farm' || state.ticket !== A.ticket || !R.farm_route || !R.closest_marginals) { el.innerHTML = ''; return; }
+    var FR = R.farm_route;
+    function weekLabel(w) {
+      if (w === 1) return 'Setup, fund and first use on all ' + FR.farms + ' farms, first weekly session';
+      if (w === 4 || w === 8 || w === 12) return 'Weekly session + monthly community and watch round on all ' + FR.farms + ' farms';
+      return 'One weekly session on all ' + FR.farms + ' farms';
+    }
+    // Consecutive identical weeks fold into one row. The ranges mirror
+    // the model's fixed shape — week 1 setup, monthly rounds in weeks
+    // 4, 8 and 12 — while costs and minutes still come from FR.weeks,
+    // so every week is accounted for and the total still adds up.
+    var groups = [[1, 1], [2, 3], [4, 4], [5, 7], [8, 8], [9, 11], [12, 12]];
+    var routeRows = groups.map(function (g) {
+      var cost = 0, min = 0;
+      for (var w = g[0]; w <= g[1]; w++) { cost += FR.weeks[w - 1].cost; min += FR.weeks[w - 1].min; }
+      var label = g[0] === g[1] ? 'Week ' + g[0] : 'Weeks ' + g[0] + '–' + g[1];
+      var what = weekLabel(g[0]) + (g[1] > g[0] ? ' (×' + (g[1] - g[0] + 1) + ')' : '');
+      return '<tr><td>' + label + '</td><td>' + esc(what) + '</td><td class="num">$' + cost.toFixed(2) + '</td><td class="num">' + min + ' min</td></tr>';
+    }).join('');
+    var cmRows = R.closest_marginals.map(function (m) {
+      var r = bySlug[m.s];
+      return '<tr data-slug="' + esc(m.s) + '"><td>#' + m.r + ' ' + esc(m.n) + '</td><td class="num">$' + m.ph.toFixed(2) + '/h</td><td class="num">$' + m.short_by.toFixed(2) + '/h</td><td class="num">' + (r ? breakevenLabel(r, state.ticket) : '—') + '</td></tr>';
+    }).join('');
+    el.innerHTML =
+      '<div class="farmgrid"><div>' +
+      '<h3>The 12-week route — all ' + FR.farms + ' FARM rows, costed on the $' + A.ticket.toLocaleString('en-US') + ' ticket</h3>' +
+      '<table class="dtable plantable"><tr><th>Week</th><th>What to do</th><th class="num">Cost</th><th class="num">Time</th></tr>' +
+      routeRows +
+      '<tr class="plantot"><td>Season total</td><td>equals the ' + FR.farms + ' FARM verdicts’ fees and hours</td><td class="num">$' + FR.total_cost.toFixed(2) + '</td><td class="num">' + FR.total_min + ' min</td></tr>' +
+      '</table>' +
+      '<p class="dnote">Monthly rounds land in weeks 4, 8 and 12 — the weeks add up to the verdicts.</p>' +
+      '</div><div>' +
+      '<h3>Closest marginals — the next farms if terms improve</h3>' +
+      '<table class="dtable"><tr><th>Row</th><th class="num">$/hour</th><th class="num">Short by</th><th class="num">Farms at</th></tr>' +
+      cmRows +
+      '</table>' +
+      '<p class="dnote">Short by is the gap to the $' + A.farm_hour_line + '/hour FARM line; Farms at is the drop share that clears it.</p>' +
+      '</div></div>';
+    Array.prototype.forEach.call(el.querySelectorAll('tr[data-slug]'), function (tr) {
+      tr.addEventListener('click', function () { openDetail(tr.getAttribute('data-slug')); });
+    });
+  }
+
   function renderBoard() {
     var rows = visible();
     var key = state.sortKey, dir = state.sortDir;
@@ -421,7 +470,7 @@
       var v = verdictAt(r, state.ticket);
       return '<tr data-slug="' + esc(r.s) + '">' +
         '<td class="num rank">' + r.r + '<span class="rrange">' + r.rl + '–' + r.rh + '</span></td>' +
-        '<td><span class="pname">' + esc(r.n) + '</span>' + (r.w ? ' <span class="wbadge">watchlist</span>' : '') +
+        '<td><span class="pname">' + esc(r.n) + '</span>' + (r.w ? ' <span class="wbadge">watchlist</span>' : ' <span class="obadge">off-list</span>') +
         '<span class="pcat">' + esc(r.c || 'Protocol') + (r.ch.length ? ' · ' + esc(r.ch.slice(0, 2).join(', ')) + (r.ch.length > 2 ? ' +' + (r.ch.length - 2) : '') : '') + '</span></td>' +
         '<td class="num">' + money(r.t) + '</td>' +
         '<td class="num ' + (r.d == null ? '' : r.d >= 0 ? 'up' : 'down') + '">' + (r.d == null ? '—' : pct(r.d)) + '</td>' +
@@ -448,6 +497,7 @@
     Array.prototype.forEach.call($('board').querySelectorAll('tbody tr'), function (tr) {
       tr.addEventListener('click', function () { openDetail(tr.getAttribute('data-slug')); });
     });
+    renderFarmPanel();
   }
 
   // Net-yield waterfall for the detail view: the same four numbers as the
@@ -612,7 +662,7 @@
         var otherCat = p.c !== r.c ? ' <span class="small">(' + esc(p.c || '—') + ')</span>' : '';
         return '<tr><td>' + esc(p.n) + otherCat + '</td><td class="num">' + money(p.t) + '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' + miss + '</td></tr>';
       }).join('') + '</table>' +
-      '<p class="dnote">Each peer priced by a model fitted without it — the fit never saw the peer it prices. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more.</p>' : '') +
+      '<p class="dnote">Each peer priced by a model fitted without it. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more.</p>' : '') +
       (r.lp && r.lp.length ? sizeCurveHTML(r) : '') +
       '</div><div class="dcol">' +
       '<h3>Farm verdict — the ' + money(state.ticket) + ' ticket, costed</h3>' +
@@ -626,10 +676,10 @@
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
       waterfallHTML(v, r) +
-      '<p class="dnote">Waterfall, same numbers as the table above: expected drop − season fees = net of fees — the verdict\'s $/hour — and minus the T-bill cost leaves net over T-bills.</p>' +
+      '<p class="dnote">Waterfall, same numbers as the table above: drop − fees = net of fees, minus the T-bill cost leaves net over T-bills.</p>' +
       matrixHTML(r) +
-      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket. The outlined cell is this board\'s $5,000 / 7% assumption, the same number the waterfall ends on.</p>' +
-      '<p class="dnote">Farmers as a group are assumed to receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split in proportion to capital, ' +
+      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket. The outlined cell is this board\'s $5,000 / 7% assumption.</p>' +
+      '<p class="dnote">Farmers as a group receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split by capital, ' +
       'so one ticket\'s share is ticket ÷ TVL. FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise.</p>' +
       '<h3>Farm plan — 8 steps, costed on ' + esc(r.sc) + ' (~$' + r.pc.toFixed(2) + ' per session)</h3>' +
       '<table class="dtable plantable"><tr><th>#</th><th>When</th><th>Action</th><th class="num">Cost</th><th class="num">Time</th></tr>' +
@@ -666,11 +716,10 @@
       }).join('') + '</tr>';
     }).join('');
     $('sensitivity').innerHTML =
-      '<h2 class="boardtitle">What changes the answer — rows worth farming under other assumptions</h2>' +
-      '<p class="chartnote">Verdicts are the board\'s most assumption-sensitive output, so here is the whole grid: how many of the ' +
+      '<h2 class="boardtitle">Rows worth farming under other assumptions</h2>' +
+      '<p class="chartnote">How many of the ' +
       R.board_size + ' rows clear the $' + A.farm_hour_line + '/hour FARM line at each ticket and drop share, recomputed from the same rows. ' +
-      'The ticket moves the answer more than the drop share does — at a $1,000 ticket the fixed season fees and dilution leave almost nothing, ' +
-      'at $25,000 most rows clear the line — which is why the board\'s $5,000 assumption is printed on every verdict instead of hidden. ' +
+      'The ticket moves the answer more than the drop share does — which is why the board\'s $5,000 assumption is printed on every verdict instead of hidden. ' +
       'The giants stay below the line on every cell: even $25,000 is a rounding error inside a $2B protocol.</p>' +
       '<table class="board mini"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
@@ -678,8 +727,8 @@
   // ---------- reference sections and footer ----------
   function renderRefs() {
     $('liveref').innerHTML =
-      '<h2 class="boardtitle">Already trading — the yardstick\'s raw material</h2>' +
-      '<p class="chartnote">The largest live-token protocols in the snapshot. The board\'s subjects are priced from the ' +
+      '<h2 class="boardtitle">Already trading</h2>' +
+      '<p class="chartnote">The largest live-token protocols in the snapshot; the board is priced from the ' +
       R.peer_sample + ' priced peers that pass the readability filter, not from this table alone.</p>' +
       '<table class="board mini"><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Cap ÷ TVL</th></tr></thead><tbody>' +
       R.live.map(function (l) {
@@ -687,21 +736,21 @@
           '</td><td class="num">' + money(l.mcap_usd) + '</td><td class="num">' + (l.multiple == null ? '—' : l.multiple.toFixed(2) + 'x') + '</td></tr>';
       }).join('') + '</tbody></table>';
     $('yardstick').innerHTML =
-      '<h2 class="boardtitle">The yardstick, published — peer multiples by category</h2>' +
+      '<h2 class="boardtitle">Peer multiples by category</h2>' +
       '<table class="board mini"><thead><tr><th>Category</th><th class="num">Priced peers</th><th class="num">Median multiple</th><th class="num">Peer band p25–p75</th></tr></thead><tbody>' +
       R.peer_table.map(function (p) {
         return '<tr><td>' + esc(p.category) + '</td><td class="num">' + p.sample + '</td><td class="num">' + p.multiple.toFixed(2) +
           'x</td><td class="num">' + p.lo.toFixed(2) + 'x – ' + p.hi.toFixed(2) + 'x</td></tr>';
       }).join('') + '</tbody></table>';
     $('colophon').innerHTML =
-      '<p><strong>Assumptions, printed next to the numbers.</strong> Drop share ' + Math.round(A.drop_share * 100) +
+      '<p><strong>Assumptions.</strong> Drop share ' + Math.round(A.drop_share * 100) +
       '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks. Every row\'s plan steps are ' +
       'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours: add up the minutes ' +
       'in a plan and you get the hours in its $/hour. Fees are session gas on the session chain named in each plan, the cheapest route that ' +
       'protocol supports; the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
       '<p><strong>Limits.</strong> The snapshot is frozen at ' + esc(R.as_of.slice(0, 10)) + ' (' + esc(R.source) + '); nothing here is live. ' +
       'Listed age is the DefiLlama listing date, not a founding date. Launch odds are frequencies from this snapshot\'s own record, not ' +
-      'promises — a protocol can stay tokenless forever, and a record with no token is not proof a token will never exist. ' +
+      'promises — a record with no token is not proof one will never exist. ' +
       'Implied values are this board\'s estimates, not make.fun\'s figures, and not investment advice.</p>';
   }
 

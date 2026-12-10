@@ -204,6 +204,62 @@ if (!F || !F.global || !Array.isArray(F.curves)) {
 }
 gate('cover_formula', fOk, fOk ? `global a=${F.global.a} b=${F.global.b} on ${F.global.n} peers, ${F.curves.length + 1} curves price all ${radar.rows.length} rows` : fDetail);
 
+// Farm route + closest marginals (radar-23.0): the 12-week route must
+// add up to the FARM verdicts' own fees and hours, week by week —
+// week 1 is the Day 1 steps plus the first weekly session, weeks 2–12
+// are one session per farm per week, and the monthly community and
+// watch rounds land in weeks 4, 8 and 12. The six closest marginals
+// must be exactly the six nearest MARGINAL rows by $/hour, with
+// SHORT BY = $15 − $/hour.
+const FR = radar.farm_route;
+const CM = radar.closest_marginals;
+let frOk = true;
+let frDetail = '';
+const farmRows = radar.rows.filter((r) => r.vd === 2);
+if (!FR || FR.farms !== farmRows.length || !Array.isArray(FR.weeks) || FR.weeks.length !== 12) {
+  frOk = false;
+  frDetail = `route covers ${FR?.farms ?? 'none'} farms, expected ${farmRows.length}`;
+} else {
+  const expWeeks = Array.from({ length: 12 }, (_, i) => ({ cost: 0, min: 0 }));
+  for (const r of farmRows) {
+    const day1 = r.sp.filter((s) => s.d === 'Day 1');
+    const first = r.sp.find((s) => s.d === 'Week 1');
+    const rest = r.sp.find((s) => s.d === 'Weeks 2–12');
+    const monthly = r.sp.filter((s) => s.d === 'Monthly ×3');
+    expWeeks[0].cost += day1.reduce((a, s) => a + s.c, 0) + first.c;
+    expWeeks[0].min += day1.reduce((a, s) => a + s.m, 0) + first.m;
+    for (let w = 2; w <= 12; w++) { expWeeks[w - 1].cost += rest.c / 11; expWeeks[w - 1].min += rest.m / 11; }
+    const perRound = monthly.reduce((a, s) => a + s.m, 0) / 3;
+    for (const w of [4, 8, 12]) expWeeks[w - 1].min += perRound;
+  }
+  for (let i = 0; i < 12; i++) {
+    if (Math.abs(FR.weeks[i].cost - expWeeks[i].cost) > 0.01 || Math.abs(FR.weeks[i].min - expWeeks[i].min) > 0.01) {
+      frOk = false;
+      frDetail = `week ${i + 1}: route $${FR.weeks[i].cost} / ${FR.weeks[i].min} min, plans say $${expWeeks[i].cost.toFixed(2)} / ${expWeeks[i].min} min`;
+      break;
+    }
+  }
+  const totCost = farmRows.reduce((a, r) => a + r.fees, 0);
+  const totMin = farmRows.reduce((a, r) => a + Math.round(r.hr * 60), 0);
+  if (frOk && (Math.abs(FR.total_cost - totCost) > 0.01 || FR.total_min !== totMin)) {
+    frOk = false;
+    frDetail = `route totals $${FR.total_cost} / ${FR.total_min} min, verdicts say $${totCost} / ${totMin} min`;
+  }
+}
+if (frOk) {
+  const expected = [...radar.rows].filter((r) => r.vd === 1)
+    .sort((a, b) => b.ph - a.ph || a.r - b.r).slice(0, 6);
+  if (!Array.isArray(CM) || CM.length !== 6) { frOk = false; frDetail = `${CM?.length ?? 0} closest marginals, expected 6`; }
+  else for (let i = 0; i < 6; i++) {
+    if (CM[i].s !== expected[i].s || Math.abs(CM[i].ph - expected[i].ph) > 0.001 || Math.abs(CM[i].short_by - (15 - expected[i].ph)) > 0.01) {
+      frOk = false;
+      frDetail = `marginal #${i + 1}: ${JSON.stringify(CM[i])}, expected ${expected[i].s} at $${expected[i].ph}/h`;
+      break;
+    }
+  }
+}
+gate('farm_route', frOk, frOk ? `12 weeks add to $${FR.total_cost} / ${FR.total_min} min across ${FR.farms} farms; 6 closest marginals` : frDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

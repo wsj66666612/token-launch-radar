@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-22.0',
+  version: 'radar-23.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1365,6 +1365,23 @@ export interface RadarData {
     factor_lo: number; factor_hi: number; odds_lo: number; odds_hi: number;
     momentum_floor_pct: number; momentum_cap_pct: number;
   };
+  /** The weekly farm route: the 11 FARM rows' eight plan steps laid
+   * out as weeks 1–12. Week 1 is the Day 1 steps plus the first weekly
+   * session; weeks 2–12 are one session per farm per week; the monthly
+   * community and watch rounds land in weeks 4, 8 and 12. Costs and
+   * minutes are the sums across the 11 farms, so the season totals
+   * equal the sum of the 11 FARM verdicts' fees and hours — a reader
+   * can add the weeks up and land on the verdicts. */
+  farm_route: {
+    farms: number;
+    weeks: Array<{ w: number; cost: number; min: number }>;
+    total_cost: number;
+    total_min: number;
+  };
+  /** Closest marginals: the MARGINAL rows nearest the $15/hour FARM
+   * line, with the gap each one is short by. Computed at build time
+   * from the verdicts — the nearest rows, not hand-picked ones. */
+  closest_marginals: Array<{ s: string; n: string; r: number; ph: number; short_by: number }>;
   live: LiveRow[];
   /** All 99 priced peers (TVL + market cap) for the size-curve chart: every dot is a real token. */
   peers: Array<{ s: string; n: string; t: number; m: number }>;
@@ -1554,6 +1571,49 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     .slice(0, 10);
   const verdictCode = (v: FarmVerdict['verdict']): number => (v === 'FARM' ? 2 : v === 'MARGINAL' ? 1 : 0);
   const stepsBySlug = new Map(priced.map((e) => [e.p.slug, e.steps]));
+
+  // The weekly farm route, from the FARM rows' own structured steps:
+  // week 1 is the Day 1 steps plus the first weekly session, weeks
+  // 2–12 are one session per farm per week, and the monthly community
+  // and watch rounds land in weeks 4, 8 and 12. Summed across the 11
+  // farms, so the season totals are the verdicts' own totals.
+  const farmRows = board.filter((r) => r.verdict.verdict === 'FARM');
+  const routeWeeks = Array.from({ length: MODEL.horizon_weeks }, (_, i) => ({ w: i + 1, cost: 0, min: 0 }));
+  for (const r of farmRows) {
+    const steps = stepsBySlug.get(r.slug)!;
+    const day1 = steps.filter((s) => s.day === 'Day 1');
+    const firstWeek = steps.find((s) => s.day === 'Week 1')!;
+    const rest = steps.find((s) => s.day === 'Weeks 2–12')!;
+    const monthly = steps.filter((s) => s.day === 'Monthly ×3');
+    routeWeeks[0]!.cost += day1.reduce((a, s) => a + s.cost_usd, 0) + firstWeek.cost_usd;
+    routeWeeks[0]!.min += day1.reduce((a, s) => a + s.minutes, 0) + firstWeek.minutes;
+    for (let w = 2; w <= MODEL.horizon_weeks; w++) {
+      routeWeeks[w - 1]!.cost += rest.cost_usd / (MODEL.horizon_weeks - 1);
+      routeWeeks[w - 1]!.min += rest.minutes / (MODEL.horizon_weeks - 1);
+    }
+    const monthlyPerRound = monthly.reduce((a, s) => a + s.minutes, 0) / MODEL.plan_months;
+    for (const w of [4, 8, 12]) routeWeeks[w - 1]!.min += monthlyPerRound;
+  }
+  const farmRoute = {
+    farms: farmRows.length,
+    weeks: routeWeeks.map((wk) => ({ ...wk, cost: Math.round(wk.cost * 100) / 100, min: Math.round(wk.min * 100) / 100 })),
+    total_cost: farmRows.reduce((a, r) => a + r.verdict.fees_usd, 0),
+    total_min: farmRows.reduce((a, r) => a + Math.round(r.verdict.hours * 60), 0),
+  };
+
+  // Closest marginals: the MARGINAL rows nearest the $15/hour FARM
+  // line, highest $/hour first, rank breaking ties.
+  const closestMarginals = board
+    .filter((r) => r.verdict.verdict === 'MARGINAL')
+    .sort((a, b) => b.verdict.per_hour_usd - a.verdict.per_hour_usd || a.rank - b.rank)
+    .slice(0, 6)
+    .map((r) => ({
+      s: r.slug,
+      n: r.name,
+      r: r.rank,
+      ph: r.verdict.per_hour_usd,
+      short_by: Math.round((MODEL.farm_hour_line - r.verdict.per_hour_usd) * 100) / 100,
+    }));
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -1634,6 +1694,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     })),
     rank_ranges: rankRangeSummary,
     formula,
+    farm_route: farmRoute,
+    closest_marginals: closestMarginals,
     live,
     peers: pricedPeers(snapshot.protocols).map((p) => ({
       s: p.slug,
