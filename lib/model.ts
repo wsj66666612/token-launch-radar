@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-23.0',
+  version: 'radar-24.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -1023,6 +1023,11 @@ export interface FarmVerdict {
   net_usd: number;
   per_hour_usd: number;
   tbill_usd: number;
+  /** The launch value at which the expected drop just covers fees
+   * plus the T-bill carry: (fees + tbill) / (odds × drop share ×
+   * ticket/TVL share). The same formula, ticket and odds as the
+   * verdict itself, so it is the verdict's own break-even, in dollars. */
+  breakeven_launch_usd: number;
   verdict: 'FARM' | 'MARGINAL' | 'SKIP';
 }
 
@@ -1105,6 +1110,7 @@ export function farmVerdict(p: SnapshotProtocol, launchValue: number, odds: numb
   const expected_drop = Math.round(odds * MODEL.drop_share * launchValue * share);
   const net = expected_drop - fees;
   const per_hour = Math.round((net / budget.hours) * 100) / 100;
+  const tbill = Math.round(ticket * MODEL.tbill_apr * (MODEL.horizon_weeks / 52));
   return {
     ticket_usd: ticket,
     expected_drop_usd: expected_drop,
@@ -1112,7 +1118,8 @@ export function farmVerdict(p: SnapshotProtocol, launchValue: number, odds: numb
     hours: budget.hours,
     net_usd: net,
     per_hour_usd: per_hour,
-    tbill_usd: Math.round(ticket * MODEL.tbill_apr * (MODEL.horizon_weeks / 52)),
+    tbill_usd: tbill,
+    breakeven_launch_usd: Math.round((fees + tbill) / Math.max(1e-9, odds * MODEL.drop_share * share)),
     verdict: per_hour >= MODEL.farm_hour_line ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP',
   };
 }
@@ -1178,7 +1185,7 @@ export interface FarmStep {
   text: string;
 }
 
-export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdict, odds: number): FarmStep[] {
+export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdict, odds: number, exitP5 = -17): FarmStep[] {
   const mainChain = p.chains[0] ?? 'Ethereum';
   const chainList = p.chains.length > 1 ? `${mainChain} first, then ${p.chains.slice(1, 3).join(' and ')}` : mainChain;
   const plan = planBudget(p);
@@ -1226,13 +1233,19 @@ export function farmSteps(p: SnapshotProtocol, asOf: string, verdict: FarmVerdic
         : 'the next 3 months';
   // No verdict recap here — the verdict table directly above the plan
   // already states the drop, fees, net and $/hour. This step is the
-  // budget cap and the exit rules.
+  // budget cap and the exit rules. The exit line is digitised: the
+  // trigger is the 5th percentile of the snapshot's weekly TVL
+  // changes (exitP5, computed at build time, about −17%), so a week
+  // worse than 95% of the protocols had means stop adding — and the
+  // TVL floor it implies for this row is printed with it.
+  const exitTvl = Math.round(p.tvl_usd * (1 + exitP5 / 100));
+  const exitLine = ` Exit trigger: if TVL falls more than ${Math.abs(exitP5).toFixed(1)}% in a week (below $${exitTvl.toLocaleString('en-US')}), stop adding.`;
   const budget =
     pick % 3 === 0
-      ? `Cap spend at ticket + fees. Main risks: exploit, no launch. No signal in ${horizon}: monthly check-in only.`
+      ? `Cap spend at ticket + fees. Main risks: exploit, no launch. No signal in ${horizon}: monthly check-in only.${exitLine}`
       : pick % 3 === 1
-        ? `Exit rules: never double a falling position, never type a seed phrase to "check eligibility". No signal in ${horizon}: stop.`
-        : `The ticket is the maximum exposure. No signal in ${horizon}: withdraw and redeploy, don't farm out of habit.`;
+        ? `Exit rules: never double a falling position, never type a seed phrase to "check eligibility". No signal in ${horizon}: stop.${exitLine}`
+        : `The ticket is the maximum exposure. No signal in ${horizon}: withdraw and redeploy, don't farm out of habit.${exitLine}`;
 
   const community =
     p.chains.length >= 4
@@ -1339,6 +1352,9 @@ export interface RadarData {
     t: number; d: number | null; a: number | null; w: boolean;
     o: number; lv: number; v: number; lo: number; hi: number;
     net: number; ph: number; vd: number; fees: number; hr: number; drop: number;
+    /** Break-even launch value, dollars, and the exit TVL floor: the
+     * TVL this row must stay above (TVL × (1 + p5)) or the plan stops. */
+    be: number; et: number;
     mf: number; ob: string; mb: string; cn: number; sl: number; fm: number;
     blo: number; bhi: number; steps: string[];
     /** Structured plan: when / cost / minutes per step; costs sum to fees, minutes to hours. */
@@ -1382,6 +1398,12 @@ export interface RadarData {
    * line, with the gap each one is short by. Computed at build time
    * from the verdicts — the nearest rows, not hand-picked ones. */
   closest_marginals: Array<{ s: string; n: string; r: number; ph: number; short_by: number }>;
+  /** The exit trigger: the 5th percentile of the snapshot's weekly
+   * TVL changes (change_7d, in percent), computed at build time from
+   * every protocol that has one, and how many that is. A week worse
+   * than this is worse than 95% of the protocols had — the line every
+   * farm plan's exit rule is drawn on. */
+  exit_trigger: { p5_pct: number; n: number };
   live: LiveRow[];
   /** All 99 priced peers (TVL + market cap) for the size-curve chart: every dot is a real token. */
   peers: Array<{ s: string; n: string; t: number; m: number }>;
@@ -1428,6 +1450,13 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   const subjects = selectSubjects(snapshot);
   const bySlug = new Map(subjects.map((p) => [p.slug, p]));
 
+  // The exit trigger, computed from the snapshot itself: the 5th
+  // percentile of every protocol's weekly TVL change. It is a
+  // property of this snapshot's week, not a hand-picked number.
+  const weeklyChanges = snapshot.protocols.filter((p) => p.change_7d !== null).map((p) => p.change_7d!);
+  const exitP5 = quantile(weeklyChanges, 0.05);
+  const exitTrigger = { p5_pct: Math.round(exitP5 * 100) / 100, n: weeklyChanges.length };
+
   const priced = subjects.map((p) => {
     const { launch, launch_low, launch_high, parts } = priceProtocol(p, peers, curves, terms, evidence.calibration_k, snapshot.as_of);
     const { odds, basis } = oddsModel.oddsFor(p);
@@ -1435,7 +1464,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     const implied_low = Math.max(1, Math.round(launch_low * odds));
     const implied_high = Math.max(implied, Math.round(launch_high * odds));
     const verdict = farmVerdict(p, launch, odds);
-    const steps = farmSteps(p, snapshot.as_of, verdict, odds);
+    const steps = farmSteps(p, snapshot.as_of, verdict, odds, exitP5);
     return { p, launch, implied, implied_low, implied_high, parts, odds, basis, verdict, steps };
   });
   // Rank by implied value; slug breaks ties so the order is stable across runs.
@@ -1676,6 +1705,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
       fees: r.verdict.fees_usd,
       hr: r.verdict.hours,
       drop: r.verdict.expected_drop_usd,
+      be: r.verdict.breakeven_launch_usd,
+      et: Math.round(r.tvl_usd * (1 + exitP5 / 100)),
       mf: r.model.momentum_factor,
       ob: r.odds_basis,
       mb: r.model.basis,
@@ -1696,6 +1727,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     formula,
     farm_route: farmRoute,
     closest_marginals: closestMarginals,
+    exit_trigger: exitTrigger,
     live,
     peers: pricedPeers(snapshot.protocols).map((p) => ({
       s: p.slug,

@@ -172,7 +172,12 @@ exactly, and a closest-marginals table naming the six MARGINAL rows
 nearest the $15/hour FARM line, each with its SHORT BY gap and the
 drop share that would clear it. Board rows also carry an off-list
 badge when the protocol is not on the watchlist, matching the
-disclosure box's build-time rule.
+disclosure box's build-time rule. Every detail view states the
+break-even launch value in dollars — (fees + T-bill) ÷ (odds × 7% ×
+ticket/TVL share) — with the launch value's headroom over it, and
+every farm plan's exit rule is digitised: stop adding if TVL falls
+more than the 5th percentile of the snapshot's weekly TVL changes
+(about 17%) in a week, with that row's TVL floor printed alongside.
 
 The ranked board (`board.json`, 193 rows — the genuine pre-token
 universe in the snapshot, the full 40-protocol watchlist included), a

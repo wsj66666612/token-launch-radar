@@ -260,6 +260,36 @@ if (frOk) {
 }
 gate('farm_route', frOk, frOk ? `12 weeks add to $${FR.total_cost} / ${FR.total_min} min across ${FR.farms} farms; 6 closest marginals` : frDetail);
 
+// Break-even + exit trigger (radar-24.0): every row's break-even
+// launch value must satisfy the verdict's own identity —
+// be × odds × drop share × ticket/TVL share = fees + T-bill — within
+// rounding; the exit TVL floor must equal TVL × (1 + p5) with p5 the
+// 5th percentile of the snapshot's weekly TVL changes, recomputed
+// here; and every plan's exit step must print that percentile.
+const A24 = radar.assumptions;
+const tbill24 = Math.round(A24.ticket * A24.tbill_apr * (A24.weeks / 52));
+const changes24 = snapshot.protocols.filter((p) => p.change_7d !== null && p.change_7d !== undefined).map((p) => p.change_7d).sort((a, b) => a - b);
+const at24 = 0.05 * (changes24.length - 1);
+const lo24 = Math.floor(at24);
+const p5 = changes24[lo24] + (changes24[Math.min(changes24.length - 1, lo24 + 1)] - changes24[lo24]) * (at24 - lo24);
+let beOk = true;
+let beDetail = '';
+if (!radar.exit_trigger || Math.abs(radar.exit_trigger.p5_pct - p5) > 0.01 || radar.exit_trigger.n !== changes24.length) {
+  beOk = false;
+  beDetail = `p5 printed ${radar.exit_trigger?.p5_pct} on ${radar.exit_trigger?.n} changes, snapshot says ${p5.toFixed(2)} on ${changes24.length}`;
+} else {
+  const pctStr = Math.abs(p5).toFixed(1) + '%';
+  for (const r of radar.rows) {
+    const share = Math.min(1, A24.ticket / Math.max(1, r.t));
+    const lhs = r.be * r.o * A24.drop_share * share;
+    const rhs = r.fees + tbill24;
+    if (Math.abs(lhs - rhs) > Math.max(2, 0.002 * rhs)) { beOk = false; beDetail = `${r.s}: breakeven $${r.be} × odds × share = $${lhs.toFixed(0)}, fees + T-bill = $${rhs}`; break; }
+    if (Math.abs(r.et - Math.round(r.t * (1 + p5 / 100))) > 1) { beOk = false; beDetail = `${r.s}: exit TVL $${r.et}, expected $${Math.round(r.t * (1 + p5 / 100))}`; break; }
+    if (!r.steps[5] || !r.steps[5].includes(pctStr)) { beOk = false; beDetail = `${r.s}: plan exit step does not print ${pctStr}`; break; }
+  }
+}
+gate('breakeven_exit', beOk, beOk ? `p5 ${p5.toFixed(2)}% on ${changes24.length} weekly changes; break-even identity holds on all ${radar.rows.length} rows` : beDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

@@ -66,6 +66,12 @@
     if (s == null) return 'never';
     return (Math.round(s * 1000) / 10) + '%';
   }
+  // How the launch value compares with its own break-even: FARM rows
+  // launch above it, SKIP rows below — the same verdict, in one ratio.
+  function beNote(row) {
+    var h = row.lv / row.be;
+    return h >= 1 ? ' · launch is ' + h.toFixed(2) + '× that' : ' · launch is ' + Math.round(h * 100) + '% of that';
+  }
 
   var hash = {};
   (location.hash || '').replace(/[#&]+([^=&]+)=([^&]*)/g, function (_, k, v) {
@@ -217,17 +223,18 @@
       '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually ' +
       'happened — DeFi caps are that dispersed. ' +
       'Raw peer-band ranges run narrow here (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
-      'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space, fitted on the same leave-one-out predictions: at that width the ' +
-      'P25–P75 ranges contained the held-out truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
+      'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space: at that width the ' +
+      'P25–P75 ranges contained the truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
       Math.round(e.honesty_10_90 * 100) + '% (80% nominal). ' +
       'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%. ' +
       'Limits: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
       ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same ' +
       'odds; what separates rows is TVL, 7-day momentum and the peer band. ' +
-      'Rank ranges: every rank was re-computed across the ' + R.rank_ranges.refits + ' leave-one-out refits — the same refits behind the x' + e.final_loo +
-      ' error — dropping one priced peer at a time, and the full min–max range is printed under every rank. The median range is ' +
+      'Rank ranges: every rank was re-computed across the ' + R.rank_ranges.refits + ' leave-one-out refits behind the x' + e.final_loo.toFixed(2) +
+      ' error, dropping one priced peer at a time, and the full min–max range is printed under every rank. The median range is ' +
       R.rank_ranges.median_width + ' ranks wide and ' + R.rank_ranges.exact + ' row never moves at all; the ranges measure sensitivity to any single peer, not a full ' +
-      'resample of the pool.</p>';
+      'resample of the pool. The exit trigger in every farm plan is the 5th percentile of the snapshot\'s ' + R.exit_trigger.n +
+      ' weekly TVL changes (' + R.exit_trigger.p5_pct.toFixed(1) + '%): a week worse than 95% of the protocols had.</p>';
     drawScatter();
   }
 
@@ -435,13 +442,13 @@
       routeRows +
       '<tr class="plantot"><td>Season total</td><td>equals the ' + FR.farms + ' FARM verdicts’ fees and hours</td><td class="num">$' + FR.total_cost.toFixed(2) + '</td><td class="num">' + FR.total_min + ' min</td></tr>' +
       '</table>' +
-      '<p class="dnote">Monthly rounds land in weeks 4, 8 and 12 — the weeks add up to the verdicts.</p>' +
+      '<p class="dnote">Monthly rounds land in weeks 4, 8 and 12.</p>' +
       '</div><div>' +
       '<h3>Closest marginals — the next farms if terms improve</h3>' +
       '<table class="dtable"><tr><th>Row</th><th class="num">$/hour</th><th class="num">Short by</th><th class="num">Farms at</th></tr>' +
       cmRows +
       '</table>' +
-      '<p class="dnote">Short by is the gap to the $' + A.farm_hour_line + '/hour FARM line; Farms at is the drop share that clears it.</p>' +
+      '<p class="dnote">Short by is the gap to the $' + A.farm_hour_line + '/hour line; Farms at clears it.</p>' +
       '</div></div>';
     Array.prototype.forEach.call(el.querySelectorAll('tr[data-slug]'), function (tr) {
       tr.addEventListener('click', function () { openDetail(tr.getAttribute('data-slug')); });
@@ -615,9 +622,7 @@
       '<text x="' + lx2.toFixed(1) + '" y="' + (iy + 14).toFixed(1) + '" class="szlab2" text-anchor="' + anch + '">implied ' + esc(moneyFull(r.v)) + ' (x odds ' + Math.round(r.o * 100) + '%)</text></svg>';
     return '<h3>On the size curve</h3>' + s +
       '<p class="dnote">Dots: the ' + peers.length + ' priced peers (TVL vs actual cap, log axes). Line: this row\'s fitted value curve. ' +
-      'Band: its P25–P75 peer band. Green dots: the five leave-one-out peers above. Marker: the launch value' +
-      (r.mf !== 1 ? ' (curve value x ' + r.mf.toFixed(3) + ' momentum, so it sits just off the line)' : '') +
-      '; the arrow drops it by its launch odds to the implied value.</p>';
+      'Band: its P25–P75 peer band. Green dots: the five leave-one-out peers above. The arrow drops the launch value by its launch odds to the implied value.</p>';
   }
 
   function openDetail(slug) {
@@ -635,7 +640,7 @@
       '<button class="close" id="d-close">Close</button></div>' +
       '<p class="dsub">Rank #' + r.r + ' · ' + esc(r.c || 'Protocol') + ' · chains: ' + esc(r.ch.join(', ') || '—') +
       ' · tracked ' + (r.a == null ? '—' : r.a + ' days') + ' with no token on record</p>' +
-      '<p class="dsub">Rank range ' + r.rl + '–' + r.rh + ' across the ' + R.rank_ranges.refits + ' leave-one-out refits — dropping any single priced peer never moves it outside this range</p>' +
+      '<p class="dsub">Rank range ' + r.rl + '–' + r.rh + ' across the ' + R.rank_ranges.refits + ' leave-one-out refits</p>' +
       '<div class="dgrid"><div class="dcol">' +
       '<h3>How the figure is made</h3>' +
       '<table class="dtable">' +
@@ -662,7 +667,7 @@
         var otherCat = p.c !== r.c ? ' <span class="small">(' + esc(p.c || '—') + ')</span>' : '';
         return '<tr><td>' + esc(p.n) + otherCat + '</td><td class="num">' + money(p.t) + '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' + miss + '</td></tr>';
       }).join('') + '</table>' +
-      '<p class="dnote">Each peer priced by a model fitted without it. Peers are the five priced tokens nearest in size, same category first; a peer from another category is named with its category. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more.</p>' : '') +
+      '<p class="dnote">Each peer priced by a model fitted without it — the five priced tokens nearest in size, same category first. The board\'s median leave-one-out error is ×' + R.evidence.final_loo.toFixed(2) + ' — single peers miss by far more.</p>' : '') +
       (r.lp && r.lp.length ? sizeCurveHTML(r) : '') +
       '</div><div class="dcol">' +
       '<h3>Farm verdict — the ' + money(state.ticket) + ' ticket, costed</h3>' +
@@ -673,14 +678,14 @@
       '<tr><td><strong>Net of fees</strong></td><td class="num"><strong>' + moneyFull(v.net) + '</strong></td></tr>' +
       '<tr><td>Hands-on time</td><td class="num">' + v.hours + ' hours → <strong>$' + v.ph.toFixed(0) + '/hour</strong></td></tr>' +
       '<tr><td>Farms at — drop share that clears $' + A.farm_hour_line + '/hour</td><td class="num"><strong>' + breakevenLabel(r, state.ticket) + '</strong></td></tr>' +
+      '<tr><td>Breaks even at launch value</td><td class="num"><strong>' + money(r.be) + '</strong>' + beNote(r) + '</td></tr>' +
       '<tr><td>The same ticket in T-bills at ' + Math.round(A.tbill_apr * 100) + '%</td><td class="num">' + moneyFull(v.tbill) + '</td></tr>' +
       '</table>' +
       waterfallHTML(v, r) +
-      '<p class="dnote">Waterfall, same numbers as the table above: drop − fees = net of fees, minus the T-bill cost leaves net over T-bills.</p>' +
+      '<p class="dnote">Waterfall: drop − fees = net of fees, minus the T-bill cost leaves net over T-bills.</p>' +
       matrixHTML(r) +
-      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket. The outlined cell is this board\'s $5,000 / 7% assumption.</p>' +
-      '<p class="dnote">Farmers as a group receive ' + Math.round(A.drop_share * 100) + '% of the launch value, split by capital, ' +
-      'so one ticket\'s share is ticket ÷ TVL. FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise.</p>' +
+      '<p class="dnote">Each cell is net over T-bills at that drop share and ticket; the outlined cell is the $5,000 / 7% assumption.</p>' +
+      '<p class="dnote">Farmers as a group receive ' + Math.round(A.drop_share * 100) + '% of launch value, split by capital. FARM at $' + A.farm_hour_line + '/hour or better, MARGINAL when the net is positive, SKIP otherwise.</p>' +
       '<h3>Farm plan — 8 steps, costed on ' + esc(r.sc) + ' (~$' + r.pc.toFixed(2) + ' per session)</h3>' +
       '<table class="dtable plantable"><tr><th>#</th><th>When</th><th>Action</th><th class="num">Cost</th><th class="num">Time</th></tr>' +
       r.steps.map(function (s, i) {
@@ -691,7 +696,7 @@
       '<tr class="plantot"><td></td><td>Season total</td><td>adds up to the verdict above — fees and hours, nothing more</td><td class="num"><strong>$' +
       r.sp.reduce(function (a, s) { return a + s.c; }, 0).toFixed(2) + '</strong></td><td class="num"><strong>' +
       r.sp.reduce(function (a, s) { return a + s.m; }, 0) + ' min</strong></td></tr></table>' +
-      '<p class="dnote">Costs are the season fees the verdict prices. The $5,000 ticket is capital, not a cost.</p>' +
+      '<p class="dnote">Costs are the season fees; the $5,000 ticket is capital, not a cost.</p>' +
       '</div></div>';
     $('detail').hidden = false;
     $('d-close').addEventListener('click', function () {
@@ -718,9 +723,9 @@
     $('sensitivity').innerHTML =
       '<h2 class="boardtitle">Rows worth farming under other assumptions</h2>' +
       '<p class="chartnote">How many of the ' +
-      R.board_size + ' rows clear the $' + A.farm_hour_line + '/hour FARM line at each ticket and drop share, recomputed from the same rows. ' +
-      'The ticket moves the answer more than the drop share does — which is why the board\'s $5,000 assumption is printed on every verdict instead of hidden. ' +
-      'The giants stay below the line on every cell: even $25,000 is a rounding error inside a $2B protocol.</p>' +
+      R.board_size + ' rows clear the $' + A.farm_hour_line + '/hour FARM line at each ticket and drop share. ' +
+      'The ticket moves the answer more than the drop share does — which is why the $5,000 assumption is printed on every verdict. ' +
+      'The giants stay below the line on every cell.</p>' +
       '<table class="board mini"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
@@ -745,10 +750,9 @@
     $('colophon').innerHTML =
       '<p><strong>Assumptions.</strong> Drop share ' + Math.round(A.drop_share * 100) +
       '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks. Every row\'s plan steps are ' +
-      'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours: add up the minutes ' +
-      'in a plan and you get the hours in its $/hour. Fees are session gas on the session chain named in each plan, the cheapest route that ' +
-      'protocol supports; the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
-      '<p><strong>Limits.</strong> The snapshot is frozen at ' + esc(R.as_of.slice(0, 10)) + ' (' + esc(R.source) + '); nothing here is live. ' +
+      'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours. Fees are session gas on the session chain named in each plan; ' +
+      'the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
+      '<p><strong>Limits.</strong> The snapshot is frozen at ' + esc(R.as_of.slice(0, 10)) + '; nothing here is live. ' +
       'Listed age is the DefiLlama listing date, not a founding date. Launch odds are frequencies from this snapshot\'s own record, not ' +
       'promises — a record with no token is not proof one will never exist. ' +
       'Implied values are this board\'s estimates, not make.fun\'s figures, and not investment advice.</p>';
