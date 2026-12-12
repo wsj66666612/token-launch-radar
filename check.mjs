@@ -290,6 +290,35 @@ if (!radar.exit_trigger || Math.abs(radar.exit_trigger.p5_pct - p5) > 0.01 || ra
 }
 gate('breakeven_exit', beOk, beOk ? `p5 ${p5.toFixed(2)}% on ${changes24.length} weekly changes; break-even identity holds on all ${radar.rows.length} rows` : beDetail);
 
+// Worst-miss table (radar-25.0): exactly five rows, miss factor
+// descending, each miss consistent with actual/pred, and each named
+// peer's actual cap matching the snapshot's own mcap for it. The
+// top-five selection itself is by construction in evaluateModel
+// (all 99 leave-one-out predictions sorted by miss factor).
+const wm = radar.evidence?.worst_miss ?? [];
+let wmOk = true;
+let wmDetail = '';
+if (wm.length !== 5) {
+  wmOk = false;
+  wmDetail = `worst_miss has ${wm.length} rows, expected 5`;
+} else {
+  const byName = new Map();
+  for (const p of snapshot.protocols) {
+    if (!byName.has(p.name)) byName.set(p.name, []);
+    byName.get(p.name).push(p);
+  }
+  let prevFactor = Infinity;
+  for (const r of wm) {
+    const factor = Math.max(r.miss, 1 / r.miss);
+    if (!(factor <= prevFactor + 1e-9)) { wmOk = false; wmDetail = `${r.n}: miss factor ${factor.toFixed(2)} out of descending order`; break; }
+    prevFactor = factor;
+    if (Math.abs(r.a / Math.max(1, r.p) - r.miss) > 0.01 * Math.max(1, r.miss)) { wmOk = false; wmDetail = `${r.n}: miss ${r.miss} inconsistent with actual/pred`; break; }
+    const match = (byName.get(r.n) ?? []).some((p) => p.mcap_usd === r.a && p.tvl_usd === r.t);
+    if (!match) { wmOk = false; wmDetail = `${r.n}: actual cap/TVL not found in snapshot`; break; }
+  }
+}
+gate('worst_miss', wmOk, wmOk ? `5 worst leave-one-out misses named, worst x${Math.max(wm[0].miss, 1 / wm[0].miss).toFixed(2)} (${wm[0].n})` : wmDetail);
+
 // Gate 6: screenshots.
 const shotDir = join(out, 'screenshots');
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];

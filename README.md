@@ -178,6 +178,9 @@ ticket/TVL share) — with the launch value's headroom over it, and
 every farm plan's exit rule is digitised: stop adding if TVL falls
 more than the 5th percentile of the snapshot's weekly TVL changes
 (about 17%) in a week, with that row's TVL floor printed alongside.
+The evidence page also names the five worst leave-one-out misses of
+the 99 priced peers — the same predictions behind the median error,
+shown as-is, not averaged away.
 
 The ranked board (`board.json`, 193 rows — the genuine pre-token
 universe in the snapshot, the full 40-protocol watchlist included), a

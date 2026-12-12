@@ -42,7 +42,7 @@ export interface Snapshot {
 
 /** Tunables of the model, printed on the dashboard's methodology strip. */
 export const MODEL = {
-  version: 'radar-24.0',
+  version: 'radar-25.0',
   /** Hard cap on board rows; the watchlist always fits well under it. */
   board_target: 260,
   /** A category needs at least this many live-token peers to price itself. */
@@ -712,6 +712,10 @@ export interface Evidence {
   category_errors: Array<{ category: string; n: number; loo: number }>;
   /** The odds model's category table: raw launch rate and applied factor, categories with n >= 20. */
   odds_factors: Array<{ category: string; n: number; rate: number; factor: number }>;
+  /** The five worst leave-one-out misses among the priced peers, named:
+   * the same predictions behind the median error, sorted by miss factor.
+   * The median says the typical miss; this says the worst, as-is. */
+  worst_miss: LooPeer[];
 }
 
 /** Median of a numeric list. */
@@ -850,6 +854,27 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
     const actual = members.length === 0 ? 0 : members.filter((p) => !isPreToken(p)).length / members.length;
     return { label: b.label, n: members.length, predicted, actual };
   });
+  // The five worst leave-one-out misses, named: the same predictions
+  // behind the median error, sorted by miss factor (actual/pred or
+  // its inverse, whichever is larger), slug breaking ties. Shown
+  // as-is — no explanation, no truncation.
+  const worstMiss = looPreds
+    .map(({ s, pred, actual }) => {
+      const ratio = actual / Math.max(1, pred);
+      return { s, pred, actual, ratio, factor: Math.max(ratio, 1 / ratio) };
+    })
+    .sort((x, y) => y.factor - x.factor || (x.s.slug < y.s.slug ? -1 : 1))
+    .slice(0, 5)
+    .map(({ s, pred, actual, ratio }) => ({
+      n: s.name,
+      c: s.category,
+      t: s.tvl_usd,
+      a: actual,
+      p: Math.max(1, Math.round(pred)),
+      // Full precision: the worst ratio is ~0.0003, and rounding it
+      // to three decimals would print it as zero.
+      miss: ratio,
+    }));
   return {
     terms: kept,
     evidence: {
@@ -874,6 +899,7 @@ export function evaluateModel(snapshot: Snapshot): { terms: ValueTerms; evidence
       age_buckets: oddsModel.buckets,
       category_errors: categoryErrors,
       odds_factors: oddsModel.categoryFactors,
+      worst_miss: worstMiss,
     },
   };
 }

@@ -133,10 +133,7 @@ table.mini{font-size:13px}
 .colophon{margin-top:22px;color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
 .colophon strong{color:var(--muted)}
 body.focus-detail :is(.boardwrap,.controls,.farmpanel,.hero,.chartwrap,.evidence,.sensitivity,.liveref,.yardstick){display:none}
-/* In the detail view the cover (method + KPI cards) is out of frame anyway:
-   hide it so the detail itself — figure, peers, size curve, verdict, plan —
-   fits one 1440px screenshot. The masthead stamp stays; the integrity
-   strip (ledger + giants) is on the board view's own screenshot. */
+/* Detail view: hide the cover so the detail fits one 1440px frame. */
 body.focus-detail .method,body.focus-detail .formula,body.focus-detail .kpis,body.focus-detail #integrity{display:none}
 body.focus-detail .dtable td{padding:3px 6px}
 body.focus-detail .dnote{margin:6px 0 8px}

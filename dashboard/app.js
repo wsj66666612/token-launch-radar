@@ -176,22 +176,31 @@
     var termsByKey = {};
     e.terms.forEach(function (t) { termsByKey[t.term] = t; });
     var tableA =
-      '<table class="evtable"><caption>Value model — median multiplicative error on held-out priced peers (lower is better)</caption>' +
+      '<table class="evtable"><caption>Value model — median multiplicative error, held-out (lower is better)</caption>' +
       '<thead><tr><th>Model</th><th class="num">Leave-one-out</th><th class="num">Walk-forward</th><th>Verdict</th></tr></thead><tbody>' +
-      row('One flat multiple for everyone', e.flat_loo, e.flat_wf, 'the naive yardstick') +
+      row('One flat multiple', e.flat_loo, e.flat_wf, 'the naive yardstick') +
       row('One global curve (ln value on ln TVL)', e.curve_loo, e.curve_wf, 'the base') +
       row('+ Category curves', termsByKey.curves.loo, termsByKey.curves.wf, termsByKey.curves.kept ? 'kept' : 'dropped') +
       row('+ 7-day TVL momentum', termsByKey.momentum.loo, termsByKey.momentum.wf, termsByKey.momentum.kept ? 'kept' : 'dropped') +
       row('+ Chain breadth', termsByKey.breadth.loo, termsByKey.breadth.wf, termsByKey.breadth.kept ? 'tested, not kept' : 'dropped') +
-      row('+ No-token tenure (age premium)', termsByKey.tenure.loo, termsByKey.tenure.wf, termsByKey.tenure.kept ? 'kept' : 'dropped') +
+      row('+ No-token tenure', termsByKey.tenure.loo, termsByKey.tenure.wf, termsByKey.tenure.kept ? 'kept' : 'dropped') +
       row('+ Ethereum-mainnet presence', termsByKey.eth.loo, termsByKey.eth.wf, termsByKey.eth.kept ? 'kept' : 'dropped') +
       row('Final model as shipped', e.final_loo, e.final_wf, 'geometric-mean error ' + x(e.final_geo), 'final') +
       '</tbody></table>';
     var tableC =
-      '<table class="evtable"><caption>Where the model prices well — and where it does not (final model, leave-one-out, by category)</caption>' +
+      '<table class="evtable"><caption>Where the model prices well — and where it does not (leave-one-out, by category)</caption>' +
       '<thead><tr><th>Category</th><th class="num">Priced peers</th><th class="num">Median error</th></tr></thead><tbody>' +
       e.category_errors.map(function (c) {
         return '<tr><td>' + esc(c.category) + '</td><td class="num">' + c.n + '</td><td class="num">' + x(c.loo) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    var tableD =
+      '<table class="evtable"><caption>The five worst leave-one-out misses of the ' + e.live_n + ' — named, not averaged away</caption>' +
+      '<thead><tr><th>Peer</th><th class="num">TVL</th><th class="num">Actual cap</th><th class="num">Model cap</th><th class="num">MISS</th></tr></thead><tbody>' +
+      e.worst_miss.map(function (p) {
+        var f = p.miss >= 1 ? p.miss : 1 / p.miss;
+        return '<tr><td>' + esc(p.n) + (p.c ? ' <span class="muted">· ' + esc(p.c) + '</span>' : '') + '</td><td class="num">' + money(p.t) +
+          '</td><td class="num">' + money(p.a) + '</td><td class="num">' + money(p.p) + '</td><td class="num">' +
+          '×' + (f >= 100 ? Math.round(f) : f.toFixed(2)) + (p.miss >= 1 ? ' over' : ' under') + '</td></tr>';
       }).join('') + '</tbody></table>';
     var worstCat = e.category_errors.reduce(function (a, b) { return b.loo > a.loo ? b : a; }, e.category_errors[0]);
     var buckets = e.age_buckets.map(function (b) {
@@ -199,19 +208,19 @@
         Math.round(b.rate * 100) + '% have a token</td></tr>';
     }).join('');
     var tableB =
-      '<table class="evtable"><caption>Launch odds — Brier score against the snapshot\'s own record (lower is better)</caption>' +
+      '<table class="evtable"><caption>Launch odds — Brier score (lower is better)</caption>' +
       '<thead><tr><th>Scored on</th><th class="num">Model</th><th class="num">Base rate</th><th></th></tr></thead><tbody>' +
       '<tr><td>all ' + I.total + ' protocols</td><td class="num">' + e.odds_brier.toFixed(3) + '</td><td class="num">' + e.odds_brier_base.toFixed(3) + '</td><td></td></tr>' +
       '<tr><td>walk-forward half (' + e.wf_n + ' value peers)</td><td class="num">' + e.odds_brier_wf.toFixed(3) + '</td><td class="num">' + e.odds_brier_wf_base.toFixed(3) + '</td><td></td></tr>' +
       '</tbody></table>' +
       '<table class="evtable"><caption>The launch record by listed age</caption><tbody>' + buckets + '</tbody></table>' +
-      '<table class="evtable"><caption>Odds calibration — mean predicted odds vs the share that actually has a token</caption>' +
+      '<table class="evtable"><caption>Odds calibration — predicted vs actual token share</caption>' +
       '<thead><tr><th>Band</th><th class="num">Protocols</th><th class="num">Predicted</th><th class="num">Actual</th></tr></thead><tbody>' +
       e.odds_calibration.map(function (c) {
         return '<tr><td>' + esc(c.label) + '</td><td class="num">' + c.n + '</td><td class="num">' +
           Math.round(c.predicted * 100) + '%</td><td class="num">' + Math.round(c.actual * 100) + '%</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<table class="evtable"><caption>Odds by category — the launch record behind the category factor (smoothed, clamped x0.75–x1.33)</caption>' +
+      '<table class="evtable"><caption>Odds by category — behind the category factor (smoothed, clamped x0.75–x1.33)</caption>' +
       '<thead><tr><th>Category</th><th class="num">Protocols</th><th class="num">Have a token</th><th class="num">Factor</th></tr></thead><tbody>' +
       e.odds_factors.map(function (c) {
         return '<tr><td>' + esc(c.category) + '</td><td class="num">' + c.n + '</td><td class="num">' +
@@ -219,22 +228,20 @@
       }).join('') + '</tbody></table>';
     $('evidence').innerHTML =
       '<h2 class="boardtitle">Out-of-sample evidence — the model, graded on tokens that trade</h2>' +
-      '<div class="evgrid"><div>' + tableA + tableC + '</div><div>' + tableB + '</div></div>' +
-      '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually ' +
-      'happened — DeFi caps are that dispersed. ' +
-      'Raw peer-band ranges run narrow here (the quartiles covered the held-out truth 45% and 73% of the time), so the published ranges are ' +
-      'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space: at that width the ' +
-      'P25–P75 ranges contained the truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal) and the P10–P90 ranges ' +
+      '<div class="evgrid"><div>' + tableA + tableC + tableD + '</div><div>' + tableB + '</div></div>' +
+      '<p class="evnote">Reading it: a x3.0 median error means the typical held-out price lands within a factor of three of the cap that actually happened. ' +
+      'Raw peer-band ranges run narrow here (quartiles covered the truth 45% and 73% of the time), so the published ranges are ' +
+      'widened by a calibration exponent of x' + e.calibration_k.toFixed(2) + ' in log space: the ' +
+      'P25–P75 ranges then contained the truth ' + Math.round(e.honesty_25_75 * 100) + '% of the time (50% nominal), P10–P90 ' +
       Math.round(e.honesty_10_90 * 100) + '% (80% nominal). ' +
-      'Terms are kept only when they cut the leave-one-out error without worsening the walk-forward error by more than 2%. ' +
+      'A term is kept only when it cuts the leave-one-out error without worsening walk-forward by more than 2%. ' +
       'Limits: the model prices ' + esc(worstCat.category) + ' worst — median error ' + x(worstCat.loo) + ' across its ' + worstCat.n +
-      ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same ' +
-      'odds; what separates rows is TVL, 7-day momentum and the peer band. ' +
+      ' priced peers — and the snapshot carries no team, funding or product fields, so two protocols of the same age, category and size get the same odds. ' +
       'Rank ranges: every rank was re-computed across the ' + R.rank_ranges.refits + ' leave-one-out refits behind the x' + e.final_loo.toFixed(2) +
-      ' error, dropping one priced peer at a time, and the full min–max range is printed under every rank. The median range is ' +
-      R.rank_ranges.median_width + ' ranks wide and ' + R.rank_ranges.exact + ' row never moves at all; the ranges measure sensitivity to any single peer, not a full ' +
-      'resample of the pool. The exit trigger in every farm plan is the 5th percentile of the snapshot\'s ' + R.exit_trigger.n +
-      ' weekly TVL changes (' + R.exit_trigger.p5_pct.toFixed(1) + '%): a week worse than 95% of the protocols had.</p>';
+      ' error, dropping one priced peer at a time. The median range is ' +
+      R.rank_ranges.median_width + ' ranks wide and ' + R.rank_ranges.exact + ' row never moves; the ranges measure sensitivity to any single peer, not a full resample. ' +
+      'The exit trigger in every farm plan is the 5th percentile of the snapshot\'s ' + R.exit_trigger.n +
+      ' weekly TVL changes (' + R.exit_trigger.p5_pct.toFixed(1) + '%).</p>';
     drawScatter();
   }
 
@@ -724,8 +731,7 @@
       '<h2 class="boardtitle">Rows worth farming under other assumptions</h2>' +
       '<p class="chartnote">How many of the ' +
       R.board_size + ' rows clear the $' + A.farm_hour_line + '/hour FARM line at each ticket and drop share. ' +
-      'The ticket moves the answer more than the drop share does — which is why the $5,000 assumption is printed on every verdict. ' +
-      'The giants stay below the line on every cell.</p>' +
+      'The ticket moves the answer more than the drop share does.</p>' +
       '<table class="board mini"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
@@ -734,7 +740,7 @@
     $('liveref').innerHTML =
       '<h2 class="boardtitle">Already trading</h2>' +
       '<p class="chartnote">The largest live-token protocols in the snapshot; the board is priced from the ' +
-      R.peer_sample + ' priced peers that pass the readability filter, not from this table alone.</p>' +
+      R.peer_sample + ' priced peers that pass the readability filter.</p>' +
       '<table class="board mini"><thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Cap ÷ TVL</th></tr></thead><tbody>' +
       R.live.map(function (l) {
         return '<tr><td>' + esc(l.name) + '</td><td>' + esc(l.category || '—') + '</td><td class="num">' + money(l.tvl_usd) +
@@ -749,12 +755,11 @@
       }).join('') + '</tbody></table>';
     $('colophon').innerHTML =
       '<p><strong>Assumptions.</strong> Drop share ' + Math.round(A.drop_share * 100) +
-      '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks. Every row\'s plan steps are ' +
-      'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours. Fees are session gas on the session chain named in each plan; ' +
-      'the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year. Verdicts reprice live when the ticket changes.</p>' +
+      '% of launch value to farmers, split by capital share (ticket ÷ TVL); one season is ' + A.weeks + ' weeks. Every plan is ' +
+      'written from a single time budget — about ' + A.hours + ' hours — and its verdict is priced on exactly those hours. Fees are session gas on each plan\'s session chain; ' +
+      'the T-bill comparison uses ' + Math.round(A.tbill_apr * 100) + '% a year.</p>' +
       '<p><strong>Limits.</strong> The snapshot is frozen at ' + esc(R.as_of.slice(0, 10)) + '; nothing here is live. ' +
-      'Listed age is the DefiLlama listing date, not a founding date. Launch odds are frequencies from this snapshot\'s own record, not ' +
-      'promises — a record with no token is not proof one will never exist. ' +
+      'Listed age is the DefiLlama listing date, not a founding date. Launch odds are frequencies from this snapshot\'s own record, not promises. ' +
       'Implied values are this board\'s estimates, not make.fun\'s figures, and not investment advice.</p>';
   }
 
